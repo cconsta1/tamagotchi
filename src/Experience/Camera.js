@@ -83,6 +83,7 @@ export default class Camera
     // Glide to a framing with the controls off, e.g. the mini-game view
     moveTo(position, target, duration = 1.2)
     {
+        this.releaseCall?.kill()
         this.controls.enabled = false
         gsap.to(this.instance.position, { x: position.x, y: position.y, z: position.z, duration, ease: 'power2.inOut', overwrite: true })
         gsap.to(this.controls.target, { x: target.x, y: target.y, z: target.z, duration, ease: 'power2.inOut', overwrite: true })
@@ -94,8 +95,9 @@ export default class Camera
         const position = new THREE.Vector3().fromArray(this.config.position)
         const target = new THREE.Vector3().fromArray(this.config.target)
         this.moveTo(position, target, duration)
-        gsap.delayedCall(duration, () =>
+        this.releaseCall = gsap.delayedCall(duration, () =>
         {
+            this.releaseCall = null
             this.controls.enabled = true
         })
     }
@@ -127,6 +129,7 @@ export default class Camera
 
     destroy()
     {
+        this.releaseCall?.kill()
         this.controls.dispose()
     }
 }

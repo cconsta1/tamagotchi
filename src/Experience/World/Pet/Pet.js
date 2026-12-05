@@ -389,6 +389,7 @@ export default class Pet extends EventEmitter
         if(controlled)
         {
             this.brain.activity = 'controlled'
+            this.brain.hasFaceTarget = false
         }
         else if(this.brain.activity === 'controlled')
         {

@@ -2,7 +2,8 @@ import * as THREE from 'three'
 import Experience from '../Experience.js'
 import EventEmitter from '../Utils/EventEmitter.js'
 
-const KEYS = { Digit1: 'feed', Digit2: 'play', Digit3: 'clean', Digit4: 'sleep', Numpad1: 'feed', Numpad2: 'play', Numpad3: 'clean', Numpad4: 'sleep', KeyM: 'mute' }
+const KEYS = { Digit1: 'feed', Digit2: 'play', Digit3: 'clean', Digit4: 'sleep', Numpad1: 'feed', Numpad2: 'play', Numpad3: 'clean', Numpad4: 'sleep', KeyM: 'mute', Escape: 'quit' }
+const STEER_KEYS = { ArrowLeft: - 1, KeyA: - 1, ArrowRight: 1, KeyD: 1 }
 
 // Owns all the DOM: loader, HUD, speech bubble, toast, log
 // Talks to the game only through events: 'action' out, game events in
@@ -24,6 +25,8 @@ export default class UI extends EventEmitter
         this.state = 'egg'
         this.bubble = { timer: 0, age: 0, position: new THREE.Vector3() }
         this.toast = { timer: 0 }
+        this.steer = { left: false, right: false, axis: 0 }
+        this.mini = { score: - 1, multiplier: - 1, timeLeft: - 1 }
 
         this.setElements()
         this.setLoader()
@@ -44,6 +47,7 @@ export default class UI extends EventEmitter
 
         this.elements = {
             loader: find('loader'),
+            hud: find('hud'),
             loaderFill: find('loaderFill'),
             loaderLabel: find('loaderLabel'),
             stageLabel: find('stageLabel'),
@@ -56,6 +60,18 @@ export default class UI extends EventEmitter
             sleepButton: find('sleepButton'),
             sleepLabel: find('sleepLabel'),
             muteButton: find('muteButton'),
+            miniHud: find('miniHud'),
+            miniScore: find('miniScore'),
+            miniCombo: find('miniCombo'),
+            miniTime: find('miniTime'),
+            miniTimeLabel: find('miniTimeLabel'),
+            countdown: find('countdown'),
+            miniEnd: find('miniEnd'),
+            miniEndBadge: find('miniEndBadge'),
+            miniEndScore: find('miniEndScore'),
+            miniEndBest: find('miniEndBest'),
+            miniEndStats: find('miniEndStats'),
+            playAgainButton: find('playAgainButton'),
             log: find('eventLog'),
             actionButtons: [...document.querySelectorAll('[data-action]')],
             dockButtons: [...document.querySelectorAll('.dock [data-action]')]
@@ -109,21 +125,64 @@ export default class UI extends EventEmitter
         }
     }
 
-    // 1 to 4 for the dock, M to mute
+    // 1 to 4 for the dock, M to mute, arrows or A and D to steer in Bolt Catch
     setKeyboard()
     {
         this.onKeyDown = (event) =>
         {
-            const action = KEYS[event.code]
             const typing = event.target.closest && event.target.closest('input, textarea, select, .lil-gui')
-            if(!action || typing || event.repeat || event.metaKey || event.ctrlKey || event.altKey)
+            if(typing || event.metaKey || event.ctrlKey || event.altKey)
             {
                 return
             }
 
-            this.trigger('action', [action])
+            if(this.setSteerKey(event.code, true))
+            {
+                event.preventDefault()
+                return
+            }
+
+            const action = KEYS[event.code]
+            if(action && !event.repeat)
+            {
+                this.trigger('action', [action])
+            }
         }
+
+        this.onKeyUp = (event) =>
+        {
+            this.setSteerKey(event.code, false)
+        }
+
+        // Let go of everything when the window loses focus
+        this.onBlur = () =>
+        {
+            this.setSteerKey('ArrowLeft', false)
+            this.setSteerKey('ArrowRight', false)
+        }
+
         window.addEventListener('keydown', this.onKeyDown)
+        window.addEventListener('keyup', this.onKeyUp)
+        window.addEventListener('blur', this.onBlur)
+    }
+
+    // Returns true when the key steers
+    setSteerKey(code, pressed)
+    {
+        const direction = STEER_KEYS[code]
+        if(!direction || (pressed && this.state !== 'minigame'))
+        {
+            return false
+        }
+
+        this.steer[direction < 0 ? 'left' : 'right'] = pressed
+        const axis = (this.steer.right ? 1 : 0) - (this.steer.left ? 1 : 0)
+        if(axis !== this.steer.axis)
+        {
+            this.steer.axis = axis
+            this.trigger('steer', [axis])
+        }
+        return true
     }
 
     setGameEvents()
@@ -165,6 +224,26 @@ export default class UI extends EventEmitter
             this.setMuted(muted)
         })
 
+        this.game.on('miniGameStart.ui', () =>
+        {
+            this.startMiniGame()
+        })
+
+        this.game.on('miniGameCountdown.ui', (count) =>
+        {
+            this.setCountdown(count)
+        })
+
+        this.game.on('miniGameHud.ui', (hud) =>
+        {
+            this.setMiniHud(hud)
+        })
+
+        this.game.on('miniGameEnd.ui', (result) =>
+        {
+            this.showMiniEnd(result)
+        })
+
         // The game may have restored a save before we listened
         this.setState(this.game.state)
         this.setStats(this.game.petState.stats)
@@ -184,11 +263,103 @@ export default class UI extends EventEmitter
         {
             button.disabled = state !== 'alive'
         }
+        this.elements.dock.hidden = state === 'minigame'
+        this.elements.hud.classList.toggle('is-minigame', state === 'minigame')
 
         if(state === 'egg' || state === 'hatching')
         {
             this.elements.stageLabel.textContent = 'egg'
         }
+
+        // Bolt Catch pieces only during a round
+        if(state !== 'minigame')
+        {
+            this.elements.miniHud.hidden = true
+            this.elements.miniEnd.hidden = true
+            this.elements.countdown.classList.remove('is-visible')
+        }
+    }
+
+    /**
+     * Bolt Catch
+     */
+    startMiniGame()
+    {
+        this.mini.score = - 1
+        this.mini.multiplier = - 1
+        this.mini.timeLeft = - 1
+        this.elements.miniEnd.hidden = true
+        this.elements.miniHud.hidden = false
+        this.setMiniHud({ score: 0, combo: 0, multiplier: 1, timeLeft: this.config.miniGame.duration, progress: 0 })
+    }
+
+    // Restart the pop animation for every number
+    setCountdown(count)
+    {
+        const element = this.elements.countdown
+        element.textContent = count === 0 ? 'Go!' : String(count)
+        element.classList.remove('is-visible')
+        void element.offsetWidth
+        element.classList.add('is-visible')
+    }
+
+    // Only touch the DOM when something changed
+    setMiniHud(hud)
+    {
+        const mini = this.mini
+        const elements = this.elements
+
+        if(hud.score !== mini.score)
+        {
+            mini.score = hud.score
+            elements.miniScore.textContent = hud.score
+        }
+
+        if(hud.multiplier !== mini.multiplier)
+        {
+            const bumped = hud.multiplier > mini.multiplier && mini.multiplier > 0
+            mini.multiplier = hud.multiplier
+            elements.miniCombo.textContent = `x${hud.multiplier}`
+            elements.miniCombo.classList.remove('is-bumped')
+            if(bumped)
+            {
+                void elements.miniCombo.offsetWidth
+                elements.miniCombo.classList.add('is-bumped')
+            }
+        }
+
+        if(hud.timeLeft !== mini.timeLeft)
+        {
+            mini.timeLeft = hud.timeLeft
+            elements.miniTimeLabel.textContent = `${hud.timeLeft}s`
+        }
+
+        elements.miniTime.style.transform = `scaleX(${1 - hud.progress})`
+    }
+
+    showMiniEnd(result)
+    {
+        const elements = this.elements
+        elements.miniHud.hidden = true
+        elements.miniEndScore.textContent = result.score
+        elements.miniEndBest.textContent = `Best ${result.best}`
+        elements.miniEndBadge.hidden = !(result.isBest && result.score > 0)
+
+        const lines = [
+            `${result.caught} caught`,
+            `${result.bestCombo} best combo`,
+            `${result.hits} bonks`,
+            `+${result.joy} joy`
+        ]
+        elements.miniEndStats.replaceChildren(...lines.map((line) =>
+        {
+            const item = document.createElement('li')
+            item.textContent = line
+            return item
+        }))
+
+        elements.miniEnd.hidden = false
+        elements.playAgainButton.focus({ preventScroll: true })
     }
 
     setStats(stats)
@@ -228,7 +399,7 @@ export default class UI extends EventEmitter
     setMessage(text)
     {
         const duration = this.config.log.bubbleBase + text.length * this.config.log.bubblePerChar
-        const petVisible = this.state === 'alive' || this.state === 'dead'
+        const petVisible = this.state === 'alive' || this.state === 'dead' || this.state === 'minigame'
 
         if(petVisible)
         {
@@ -307,6 +478,8 @@ export default class UI extends EventEmitter
             button.removeEventListener('click', this.onButtonClick)
         }
         window.removeEventListener('keydown', this.onKeyDown)
+        window.removeEventListener('keyup', this.onKeyUp)
+        window.removeEventListener('blur', this.onBlur)
 
         this.resources.off('progress.ui')
         this.resources.off('error.ui')
@@ -321,6 +494,10 @@ export default class UI extends EventEmitter
             this.game.off('message.ui')
             this.game.off('cursor.ui')
             this.game.off('muteChange.ui')
+            this.game.off('miniGameStart.ui')
+            this.game.off('miniGameCountdown.ui')
+            this.game.off('miniGameHud.ui')
+            this.game.off('miniGameEnd.ui')
         }
     }
 }

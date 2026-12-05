@@ -20,7 +20,7 @@
         <p class="loader__label" data-ui="loaderLabel">Booting…</p>
     </div>
 
-    <div class="hud">
+    <div class="hud" data-ui="hud">
         <!-- Stats -->
         <section class="panel stats" aria-label="Pet status">
             <header class="stats__head">
@@ -69,6 +69,29 @@
                 </svg>
             </a>
         </div>
+
+        <!-- Bolt Catch: score, combo and time, a countdown, and the end card -->
+        <div class="panel mini-hud" data-ui="miniHud" hidden>
+            <span class="mini-hud__score">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 2 5 13.5h6L9.5 22 19 9.5h-6.2z"/></svg>
+                <b data-ui="miniScore">0</b>
+            </span>
+            <span class="mini-hud__combo" data-ui="miniCombo">x1</span>
+            <span class="mini-hud__time" role="timer" data-ui="miniTimeLabel">20</span>
+            <span class="mini-hud__bar"><span class="mini-hud__fill" data-ui="miniTime"></span></span>
+        </div>
+        <div class="countdown" data-ui="countdown" aria-live="assertive"></div>
+        <section class="panel mini-end" data-ui="miniEnd" role="dialog" aria-labelledby="mini-end-title" hidden>
+            <p class="mini-end__title" id="mini-end-title">Bolt Catch</p>
+            <p class="mini-end__badge" data-ui="miniEndBadge" hidden>New best!</p>
+            <p class="mini-end__score" data-ui="miniEndScore">0</p>
+            <p class="mini-end__best" data-ui="miniEndBest">Best 0</p>
+            <ul class="mini-end__stats" data-ui="miniEndStats"></ul>
+            <div class="mini-end__buttons">
+                <button type="button" class="cta" data-action="playAgain" data-ui="playAgainButton">Play again</button>
+                <button type="button" class="cta cta--soft" data-action="playDone">Done</button>
+            </div>
+        </section>
 
         <!-- Speech bubble above the robot, toast when there is no robot -->
         <div class="bubble" data-ui="bubble" aria-live="polite"><span data-ui="bubbleText"></span></div>

@@ -3,6 +3,7 @@ import gsap from 'gsap'
 import Experience from '../Experience.js'
 import EventEmitter from '../Utils/EventEmitter.js'
 import PetState from './Pet/PetState.js'
+import BoltCatch from './MiniGame/BoltCatch.js'
 
 const LOW_MESSAGES = {
     fuel: 'My fuel cell is running low…',
@@ -14,7 +15,7 @@ const PET_LINES = ['Hehe!', 'Beep boop ♥', 'More pats!', 'That tickles!', 'Whi
 const EAT_LINES = ['Yum, fresh fuel!', 'Crunchy volts!', 'Mmm, tasty amps!']
 const CHARGE_LINES = ['Something is moving in there…', 'It\'s getting warmer!', 'Here it comes!']
 
-// Top-level state machine: egg -> hatching -> alive -> dead
+// Top-level state machine: egg -> hatching -> alive (<-> minigame) -> dead
 // Coordinates the pet, items and effects, and answers the UI's actions
 export default class Game extends EventEmitter
 {
@@ -55,6 +56,8 @@ export default class Game extends EventEmitter
         this.dropPoint = new THREE.Vector3()
         this.anchorPoint = new THREE.Vector3()
         this.hatchCall = null
+        this.boltCatch = null
+        this.bestScore = 0
         this.petState = new PetState(this.config)
 
         this.setUIEvents()
@@ -73,6 +76,11 @@ export default class Game extends EventEmitter
         this.ui.on('action.game', (name) =>
         {
             this.handleAction(name)
+        })
+
+        this.ui.on('steer.game', (axis) =>
+        {
+            this.boltCatch?.setSteer(axis)
         })
     }
 
@@ -256,6 +264,7 @@ export default class Game extends EventEmitter
 
         this.sound.setMuted(Boolean(save.muted))
         this.trigger('muteChange', [this.sound.muted])
+        this.bestScore = save.best ?? 0
 
         if(!save.hatched)
         {
@@ -358,6 +367,12 @@ export default class Game extends EventEmitter
             return
         }
 
+        if(this.state === 'minigame')
+        {
+            this.handleMiniGameAction(name)
+            return
+        }
+
         if(this.state !== 'alive')
         {
             return
@@ -376,7 +391,7 @@ export default class Game extends EventEmitter
         }
         else if(name === 'play')
         {
-            this.play()
+            this.startMiniGame()
         }
         else if(name === 'clean')
         {
@@ -456,14 +471,139 @@ export default class Game extends EventEmitter
         this.say(EAT_LINES[Math.floor(Math.random() * EAT_LINES.length)])
     }
 
-    // Placeholder until the mini-game: a happy dance
-    play()
+    /**
+     * Bolt Catch
+     */
+    // Front view, the robot runs the lane, a round starts
+    startMiniGame()
     {
-        this.petState.apply(this.config.actions.play)
-        this.pet.playEmote('Dance', this.camera.instance.position)
-        this.emitAtHead('hearts', 6)
-        this.sound.play('chirp', { pitch: 1.1 })
-        this.say('Playtime! Watch my moves!')
+        if(this.petState.stats.charge < this.config.miniGame.minCharge)
+        {
+            this.sound.play('sad', { pitch: 1.4, volume: 0.5 })
+            this.say('Too sleepy for games… charge me up first!')
+            return
+        }
+
+        const view = this.config.miniGame.camera
+        this.food.clear()
+        this.clearHover()
+        this.pokes.length = 0
+        this.setState('minigame')
+        this.camera.moveTo(new THREE.Vector3().fromArray(view.position), new THREE.Vector3().fromArray(view.target), 1.2)
+        this.sound.play('whoosh', { pitch: 1.2 })
+        this.say('Catch the bolts, dodge the rusty gears!')
+        this.createBoltCatch()
+    }
+
+    createBoltCatch()
+    {
+        this.boltCatch = new BoltCatch()
+
+        this.boltCatch.on('countdown', (count) =>
+        {
+            this.sound.play(count === 0 ? 'chirp' : 'pop', { pitch: count === 0 ? 1.2 : 0.9 + (3 - count) * 0.12 })
+            this.trigger('miniGameCountdown', [count])
+        })
+
+        this.boltCatch.on('hud', (hud) =>
+        {
+            this.trigger('miniGameHud', [hud])
+        })
+
+        this.boltCatch.on('catch', (combo, multiplier) =>
+        {
+            this.sound.play('coin', { pitch: 1 + Math.min(combo, 12) * 0.045, volume: 0.8 })
+            this.petState.startle(0.2)
+            if(multiplier > 1 && combo % this.config.miniGame.comboStep === 0)
+            {
+                this.say(`Combo x${multiplier}!`)
+            }
+        })
+
+        this.boltCatch.on('hit', () =>
+        {
+            this.sound.play('annoyed')
+            this.camera.shake(0.18)
+            this.petState.annoy(0.6)
+        })
+
+        this.boltCatch.on('miss', () =>
+        {
+            this.sound.play('pop', { pitch: 0.55, volume: 0.4 })
+        })
+
+        this.boltCatch.on('end', (result) =>
+        {
+            this.finishMiniGame(result)
+        })
+
+        this.trigger('miniGameStart')
+    }
+
+    // Rewards, best score, a little celebration behind the end card
+    finishMiniGame(result)
+    {
+        const config = this.config.miniGame
+        const isBest = result.score > this.bestScore
+        const joy = Math.min(config.joyMax, config.joyBase + result.score * config.joyPerPoint)
+
+        this.bestScore = Math.max(this.bestScore, result.score)
+        this.petState.apply({ joy, ...config.cost })
+        this.pet.playEmote(result.score >= 150 ? 'Dance' : 'ThumbsUp', this.camera.instance.position)
+        this.emitAtHead(isBest ? 'confetti' : 'sparkles', isBest ? 60 : 16)
+        this.sound.play(isBest ? 'levelUp' : 'coin')
+        this.say(isBest && result.score > 0 ? 'New record!' : 'That was fun!')
+        this.save()
+
+        this.trigger('miniGameEnd', [{ ...result, best: this.bestScore, isBest, joy: Math.round(joy) }])
+    }
+
+    handleMiniGameAction(name)
+    {
+        if(name === 'playAgain' && this.boltCatch?.phase === 'done')
+        {
+            this.destroyBoltCatch()
+            if(this.petState.stats.charge < this.config.miniGame.minCharge)
+            {
+                this.exitMiniGame()
+                this.say('I\'m out of juice… time for a recharge!')
+                return
+            }
+            this.createBoltCatch()
+        }
+        else if(name === 'playDone' || name === 'quit')
+        {
+            this.exitMiniGame()
+        }
+    }
+
+    // Back to the island view
+    exitMiniGame()
+    {
+        this.destroyBoltCatch()
+        this.camera.release()
+        this.pet.setIdle()
+        if(this.state === 'minigame')
+        {
+            this.setState('alive')
+        }
+    }
+
+    destroyBoltCatch()
+    {
+        if(!this.boltCatch)
+        {
+            return
+        }
+
+        this.boltCatch.off('countdown')
+        this.boltCatch.off('hud')
+        this.boltCatch.off('catch')
+        this.boltCatch.off('hit')
+        this.boltCatch.off('miss')
+        this.boltCatch.off('end')
+        this.boltCatch.destroy()
+        this.boltCatch = null
     }
 
     // Wipe every mess with a little sweep of sparkles
@@ -745,6 +885,10 @@ export default class Game extends EventEmitter
         {
             this.lookPoint.copy(this.food.group.position)
         }
+        else if(this.boltCatch && this.boltCatch.getLookPoint(this.lookPoint))
+        {
+            // Eyes on the next bolt
+        }
         else if(!pointerActive || !this.pointer.getGroundPoint(this.lookPoint, 0))
         {
             this.lookPoint.copy(this.camera.instance.position)
@@ -773,7 +917,7 @@ export default class Game extends EventEmitter
         const stage = this.petState.getStage()
 
         this.pet.setStageScale(stage.scale, true)
-        if(this.sleep === 'awake')
+        if(this.state === 'alive' && this.sleep === 'awake')
         {
             this.pet.playEmote('Jump', this.camera.instance.position)
         }
@@ -790,6 +934,10 @@ export default class Game extends EventEmitter
 
     die()
     {
+        if(this.boltCatch)
+        {
+            this.exitMiniGame()
+        }
         if(this.sleep !== 'awake')
         {
             this.sleep = 'awake'
@@ -810,6 +958,10 @@ export default class Game extends EventEmitter
     {
         this.hatchCall?.kill()
         this.hatchCall = null
+        if(this.boltCatch)
+        {
+            this.exitMiniGame()
+        }
         this.clearHover()
         this.mess.clearAll()
         this.food.clear()
@@ -848,13 +1000,14 @@ export default class Game extends EventEmitter
 
     save()
     {
-        const hatched = this.state === 'alive' || this.state === 'dead'
+        const hatched = this.state === 'alive' || this.state === 'dead' || this.state === 'minigame'
 
         this.storage.save({
             ...(hatched ? this.petState.serialize() : {}),
             hatched,
             lastSeen: Date.now(),
-            muted: this.sound.muted
+            muted: this.sound.muted,
+            best: this.bestScore
         })
     }
 
@@ -874,13 +1027,18 @@ export default class Game extends EventEmitter
             this.save()
         }
 
-        // Simulation runs on scaled time
+        // Simulation runs on scaled time, no new mess during a round
+        const simDelta = delta * this.timeScale
         if(this.state === 'alive')
         {
-            const simDelta = delta * this.timeScale
             this.petState.update(simDelta, this.mess.items.length)
             this.mess.update(simDelta, this.pet.model.position)
             this.updateSleep(delta)
+        }
+        else if(this.state === 'minigame')
+        {
+            this.petState.update(simDelta, this.mess.items.length)
+            this.boltCatch?.update(delta)
         }
 
         this.pet.autonomous = this.canWalk()
@@ -912,7 +1070,9 @@ export default class Game extends EventEmitter
     destroy()
     {
         this.hatchCall?.kill()
+        this.destroyBoltCatch()
         this.ui.off('action.game')
+        this.ui.off('steer.game')
         this.giftBox.off('charge.game')
         this.giftBox.off('open.game')
         this.giftBox.off('hatched.game')

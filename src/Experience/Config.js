@@ -94,7 +94,6 @@ export default {
     actions:
     {
         feed: { fuel: 35 },
-        play: { joy: 25, charge: - 6, fuel: - 4 },
         clean: { shine: 100 }
     },
 
@@ -150,6 +149,39 @@ export default {
     {
         taps: 3, // Taps to charge the box open
         autoTapInterval: 0.45 // The Deploy button taps for you at this pace
+    },
+
+    // Bolt Catch mini-game
+    miniGame:
+    {
+        duration: 20, // Seconds per round
+        countdown: 3, // 3, 2, 1, go
+        countdownStep: 0.6,
+        minCharge: 20, // Too tired to play under this
+        lane: 5, // Half width of the play lane, narrower on portrait screens
+        laneZ: 1.2,
+        dropHeight: 9,
+        catchHeight: 2.6, // Times the pet scale: where bolts get caught
+        catchRadius: 0.9, // Times the pet scale, at least this
+        spawnInterval: [0.6, 0.32], // Start of the round to the end
+        fallSpeed: [4.2, 7.2],
+        gearChance: [0.12, 0.32],
+        moveSpeed: 11, // Max units per second
+        followSharpness: 14,
+        stun: 0.6, // Seconds frozen after a gear
+        points: 10,
+        comboStep: 4, // Every this many catches in a row adds x1
+        maxMultiplier: 4,
+        gearPenalty: 15,
+        joyBase: 6, // Joy at the end: base plus a bit per point
+        joyPerPoint: 0.08,
+        joyMax: 35,
+        cost: { fuel: - 6, charge: - 10 },
+        camera:
+        {
+            position: [0, 3.6, 17],
+            target: [0, 2.2, 1.2]
+        }
     },
 
     // Mess: oil puddles and scrap bits

@@ -462,6 +462,182 @@ button.icon-link {
     color: var(--muted);
 }
 
+/* Bolt Catch */
+.mini-hud {
+    position: absolute;
+    left: 50%;
+    top: calc(1rem + var(--safe-top));
+    transform: translateX(-50%);
+    display: grid;
+    grid-template-columns: auto auto auto;
+    align-items: center;
+    gap: 0.4rem 1rem;
+    padding: 0.6rem 1.1rem 0.7rem;
+    font-family: var(--pixel);
+    font-size: 0.7rem;
+}
+
+.mini-hud[hidden],
+.mini-end[hidden] {
+    display: none;
+}
+
+.mini-hud__score {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.mini-hud__score svg {
+    width: 1rem;
+    height: 1rem;
+    fill: #ffc34d;
+}
+
+.mini-hud__combo {
+    color: #e98a9f;
+}
+
+.mini-hud__combo.is-bumped {
+    animation: bump 0.3s ease;
+}
+
+.mini-hud__time {
+    color: var(--muted);
+    text-align: right;
+}
+
+.mini-hud__bar {
+    grid-column: 1 / -1;
+    height: 6px;
+    border-radius: 999px;
+    background: rgba(43, 36, 64, 0.08);
+    overflow: hidden;
+}
+
+.mini-hud__fill {
+    display: block;
+    height: 100%;
+    transform-origin: left center;
+    background: linear-gradient(90deg, var(--mint), var(--sky));
+}
+
+.countdown {
+    position: absolute;
+    left: 50%;
+    top: 38%;
+    transform: translate(-50%, -50%);
+    font-family: var(--pixel);
+    font-size: clamp(2.2rem, 9vw, 4rem);
+    color: #fff;
+    text-shadow: 0 4px 0 #e98a9f, 0 10px 24px rgba(60, 40, 80, 0.25);
+    opacity: 0;
+    pointer-events: none;
+}
+
+.countdown.is-visible {
+    animation: countdown-pop 0.6s ease-out forwards;
+}
+
+.mini-end {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: min(320px, calc(100vw - 2rem));
+    padding: 1.3rem 1.3rem 1.2rem;
+    display: grid;
+    justify-items: center;
+    gap: 0.45rem;
+    text-align: center;
+    animation: card-in 0.35s cubic-bezier(0.3, 1.5, 0.6, 1);
+}
+
+.mini-end p {
+    margin: 0;
+}
+
+.mini-end__title {
+    font-family: var(--pixel);
+    font-size: 0.6rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+
+.mini-end__badge {
+    padding: 0.3rem 0.7rem;
+    border-radius: 999px;
+    background: var(--butter);
+    font-family: var(--pixel);
+    font-size: 0.5rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+}
+
+.mini-end__badge[hidden] {
+    display: none;
+}
+
+.mini-end__score {
+    font-family: var(--pixel);
+    font-size: 2rem;
+    color: #e98a9f;
+}
+
+.mini-end__best {
+    font-weight: 700;
+    color: var(--muted);
+}
+
+.mini-end__stats {
+    list-style: none;
+    margin: 0.2rem 0 0.4rem;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.35rem 0.8rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+.mini-end__buttons {
+    display: flex;
+    gap: 0.6rem;
+}
+
+.mini-end .cta {
+    padding: 0 1.2rem;
+    white-space: nowrap;
+}
+
+.dock[hidden] {
+    display: none;
+}
+
+.cta--soft {
+    background: rgba(201, 181, 255, 0.35);
+    box-shadow: none;
+    color: #6c56b8;
+}
+
+@keyframes countdown-pop {
+    0% { opacity: 0; transform: translate(-50%, -50%) scale(0.4); }
+    25% { opacity: 1; transform: translate(-50%, -50%) scale(1.15); }
+    70% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+    100% { opacity: 0; transform: translate(-50%, -50%) scale(0.9); }
+}
+
+@keyframes card-in {
+    from { opacity: 0; transform: translate(-50%, -40%) scale(0.9); }
+    to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+
+@keyframes bump {
+    50% { transform: scale(1.35); }
+}
+
 button:focus-visible,
 a:focus-visible,
 summary:focus-visible {
@@ -490,6 +666,13 @@ summary:focus-visible {
     }
 
     .dock__button kbd {
+        display: none;
+    }
+}
+
+/* Narrow screens: the round's HUD takes the top, the stats step aside */
+@media (max-width: 640px) {
+    .hud.is-minigame .stats {
         display: none;
     }
 }
