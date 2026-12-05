@@ -199,6 +199,39 @@ button {
 
 .stat.is-low {
     --stat-color: #ff6f7d;
+    color: #e0566a;
+}
+
+/* Low: the icon wiggles and the meter breathes, asking for help */
+.stat.is-low .stat__icon {
+    animation: wiggle 1.1s ease-in-out infinite;
+}
+
+.stat.is-low .stat__fill {
+    animation: pulse 1.1s ease-in-out infinite;
+}
+
+.stat.is-up .stat__icon {
+    animation: pop-up 0.45s cubic-bezier(0.3, 1.8, 0.5, 1);
+}
+
+.stat__icon {
+    transform-origin: 50% 80%;
+}
+
+@keyframes wiggle {
+    0%, 60%, 100% { transform: rotate(0deg); }
+    10% { transform: rotate(-16deg) scale(1.15); }
+    25% { transform: rotate(14deg) scale(1.15); }
+    40% { transform: rotate(-8deg); }
+}
+
+@keyframes pulse {
+    50% { opacity: 0.55; }
+}
+
+@keyframes pop-up {
+    50% { transform: scale(1.5) rotate(-8deg); }
 }
 
 /* Corner: log and source link */
@@ -541,6 +574,7 @@ button.icon-link {
 
 .mini-end {
     position: absolute;
+    z-index: 1;
     left: 50%;
     top: 50%;
     transform: translate(-50%, -50%);
@@ -677,7 +711,77 @@ summary:focus-visible {
     }
 }
 
+/* Tall screens: the end card sits above the robot */
+@media (max-aspect-ratio: 3/4) {
+    .mini-end {
+        top: 34%;
+    }
+}
+
+/* Short screens, like phones in landscape: tighter panels */
+@media (max-height: 480px) {
+    .stats {
+        top: calc(0.5rem + var(--safe-top));
+        left: 0.5rem;
+        padding: 0.55rem 0.75rem 0.65rem;
+        gap: 0.3rem;
+        width: 220px;
+    }
+
+    .stat__meter {
+        height: 9px;
+    }
+
+    .corner {
+        top: calc(0.5rem + var(--safe-top));
+        right: 0.5rem;
+    }
+
+    .bottom {
+        bottom: calc(0.5rem + var(--safe-bottom));
+        gap: 0.5rem;
+    }
+
+    .dock {
+        padding: 0.3rem;
+    }
+
+    .dock__button {
+        min-height: 48px;
+        flex-direction: row;
+        gap: 0.4rem;
+    }
+
+    .dock__button svg {
+        width: 22px;
+        height: 22px;
+    }
+
+    .mini-hud {
+        top: calc(0.5rem + var(--safe-top));
+    }
+
+    .mini-end {
+        gap: 0.3rem;
+        padding: 0.9rem 1.1rem;
+    }
+
+    .mini-end__score {
+        font-size: 1.5rem;
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
+    .stat.is-low .stat__icon,
+    .stat.is-low .stat__fill,
+    .countdown.is-visible {
+        animation: none;
+    }
+
+    .countdown.is-visible {
+        opacity: 1;
+    }
+
     *,
     *::before,
     *::after {

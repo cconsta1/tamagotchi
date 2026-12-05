@@ -12,6 +12,11 @@ export default class PetState extends EventEmitter
 
         this.config = config
 
+        // Reused every frame, no garbage
+        this.rates = {}
+        this.rounded = {}
+        this.mood = { sad: 0, angry: 0, surprised: 0 }
+
         this.reset()
     }
 
@@ -37,7 +42,7 @@ export default class PetState extends EventEmitter
             this.lowFlags[name] = false
         }
 
-        this.lastRounded = this.getRounded()
+        this.storeRounded()
         this.trigger('change')
     }
 
@@ -70,20 +75,23 @@ export default class PetState extends EventEmitter
     getRates(messCount = 0)
     {
         const config = this.config.stats
-        const rates = { ...config.decay }
-        const isLow = (name) => this.stats[name] < config.low
+        const rates = this.rates
+        for(const name of config.names)
+        {
+            rates[name] = config.decay[name]
+        }
 
         rates.shine += messCount * config.messShineDrain
-        if(isLow('charge'))
+        if(this.stats.charge < config.low)
         {
             rates.joy *= config.lowChargeJoy
         }
-        if(isLow('fuel'))
+        if(this.stats.fuel < config.low)
         {
             rates.joy *= config.lowFuelJoy
             rates.charge *= config.lowFuelCharge
         }
-        if(isLow('shine'))
+        if(this.stats.shine < config.low)
         {
             rates.joy *= config.lowShineJoy
         }
@@ -189,13 +197,25 @@ export default class PetState extends EventEmitter
     }
 
     // Only tell listeners when a displayed (rounded) value changes
+    // 'change' only when a whole number moves, which is what the HUD shows
     checkChange()
     {
-        const rounded = this.getRounded()
-        if(rounded !== this.lastRounded)
+        for(const name of this.config.stats.names)
         {
-            this.lastRounded = rounded
-            this.trigger('change')
+            if(Math.round(this.stats[name]) !== this.rounded[name])
+            {
+                this.storeRounded()
+                this.trigger('change')
+                return
+            }
+        }
+    }
+
+    storeRounded()
+    {
+        for(const name of this.config.stats.names)
+        {
+            this.rounded[name] = Math.round(this.stats[name])
         }
     }
 
@@ -275,12 +295,12 @@ export default class PetState extends EventEmitter
     getAverage()
     {
         const names = this.config.stats.names
-        return names.reduce((sum, name) => sum + this.stats[name], 0) / names.length
-    }
-
-    getRounded()
-    {
-        return this.config.stats.names.map((name) => Math.round(this.stats[name])).join(',')
+        let sum = 0
+        for(const name of names)
+        {
+            sum += this.stats[name]
+        }
+        return sum / names.length
     }
 
     getStage()
@@ -294,11 +314,11 @@ export default class PetState extends EventEmitter
         const lowest = Math.min(this.stats.fuel, this.stats.joy, this.stats.charge)
         const sadBelow = this.config.mood.sadBelow
 
-        return {
-            sad: this.alive ? clamp((sadBelow - lowest) / sadBelow, 0, 1) : 1,
-            angry: this.anger,
-            surprised: this.surprise
-        }
+        const mood = this.mood
+        mood.sad = this.alive ? clamp((sadBelow - lowest) / sadBelow, 0, 1) : 1
+        mood.angry = this.anger
+        mood.surprised = this.surprise
+        return mood
     }
 
     /**
@@ -333,7 +353,7 @@ export default class PetState extends EventEmitter
         this.alive = data.alive ?? true
         this.sleeping = data.sleeping ?? false
 
-        this.lastRounded = this.getRounded()
+        this.storeRounded()
         this.trigger('change')
     }
 

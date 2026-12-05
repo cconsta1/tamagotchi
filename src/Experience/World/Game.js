@@ -336,6 +336,39 @@ export default class Game extends EventEmitter
         {
             this.debugFolder.add(actions, name)
         }
+
+        // Bolt Catch tuning, read when the next round starts
+        const mini = this.config.miniGame
+        const miniFolder = this.debugFolder.addFolder('Bolt Catch')
+        miniFolder.add(mini, 'duration').min(5).max(60).step(1)
+        miniFolder.add(mini, 'minCharge').min(0).max(100).step(1)
+        miniFolder.add(mini, 'moveSpeed').min(2).max(25).step(0.5)
+        miniFolder.add(mini, 'catchRadius').min(0.3).max(2).step(0.05)
+        miniFolder.add(mini.fallSpeed, '0').min(1).max(15).step(0.1).name('fallSpeedStart')
+        miniFolder.add(mini.fallSpeed, '1').min(1).max(15).step(0.1).name('fallSpeedEnd')
+        miniFolder.add(mini.spawnInterval, '0').min(0.1).max(2).step(0.01).name('spawnStart')
+        miniFolder.add(mini.spawnInterval, '1').min(0.1).max(2).step(0.01).name('spawnEnd')
+        miniFolder.add(mini.gearChance, '0').min(0).max(1).step(0.01).name('gearChanceStart')
+        miniFolder.add(mini.gearChance, '1').min(0).max(1).step(0.01).name('gearChanceEnd')
+        miniFolder.add(mini, 'gearPenalty').min(0).max(100).step(1)
+        miniFolder.add(this, 'bestScore').listen().disable()
+        miniFolder.add({ startRound: () => this.handleAction('play') }, 'startRound')
+        miniFolder.add({
+            endRound: () =>
+            {
+                if(this.boltCatch?.phase === 'play')
+                {
+                    this.boltCatch.clock = mini.duration
+                }
+            }
+        }, 'endRound')
+        miniFolder.add({
+            resetBest: () =>
+            {
+                this.bestScore = 0
+                this.save()
+            }
+        }, 'resetBest')
     }
 
     /**

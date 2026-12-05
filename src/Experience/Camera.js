@@ -17,6 +17,7 @@ export default class Camera
         this.setInstance()
         this.setControls()
         this.setMoments()
+        this.setDebug()
     }
 
     setInstance()
@@ -24,6 +25,16 @@ export default class Camera
         this.instance = new THREE.PerspectiveCamera(this.config.fov, this.sizes.width / this.sizes.height, 0.1, 150)
         this.instance.position.fromArray(this.config.position)
         this.scene.add(this.instance)
+        this.updateFov()
+        this.instance.updateProjectionMatrix()
+    }
+
+    // Portrait screens get a taller view so the island still fits across
+    updateFov()
+    {
+        const aspect = this.sizes.width / this.sizes.height
+        const halfTan = Math.tan(THREE.MathUtils.degToRad(this.config.fov * 0.5)) / Math.min(1, Math.max(aspect, 0.8))
+        this.instance.fov = THREE.MathUtils.radToDeg(Math.atan(halfTan) * 2)
     }
 
     // Orbit with limits: no pan, gentle zoom, stay above the floor
@@ -53,6 +64,21 @@ export default class Camera
             offset: new THREE.Vector3(),
             reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches
         }
+    }
+
+    setDebug()
+    {
+        const debug = this.experience.debug
+        if(!debug.active)
+        {
+            return
+        }
+
+        this.debugFolder = debug.ui.addFolder('Camera')
+        this.debugFolder.add(this.moments, 'reducedMotion')
+        this.debugFolder.add({ dollyIn: () => this.dollyIn() }, 'dollyIn')
+        this.debugFolder.add({ shake: () => this.shake(0.3) }, 'shake')
+        this.debugFolder.add({ release: () => this.release() }, 'release').name('resetView')
     }
 
     // Lean in a little, then settle back
@@ -105,6 +131,7 @@ export default class Camera
     resize()
     {
         this.instance.aspect = this.sizes.width / this.sizes.height
+        this.updateFov()
         this.instance.updateProjectionMatrix()
     }
 

@@ -25,8 +25,10 @@ export default class UI extends EventEmitter
         this.state = 'egg'
         this.bubble = { timer: 0, age: 0, position: new THREE.Vector3() }
         this.toast = { timer: 0 }
+        this.countdown = { timer: 0 }
         this.steer = { left: false, right: false, axis: 0 }
         this.mini = { score: - 1, multiplier: - 1, timeLeft: - 1 }
+        this.statValues = {}
 
         this.setElements()
         this.setLoader()
@@ -301,6 +303,7 @@ export default class UI extends EventEmitter
         element.classList.remove('is-visible')
         void element.offsetWidth
         element.classList.add('is-visible')
+        this.countdown.timer = this.config.miniGame.countdownStep
     }
 
     // Only touch the DOM when something changed
@@ -367,10 +370,21 @@ export default class UI extends EventEmitter
         for(const name in this.stats)
         {
             const value = Math.round(stats[name])
+            const previous = this.statValues[name]
             const stat = this.stats[name]
+            this.statValues[name] = value
+
             stat.fill.style.transform = `scaleX(${value / 100})`
             stat.meter.setAttribute('aria-valuenow', value)
             stat.element.classList.toggle('is-low', value < this.config.stats.low)
+
+            // A real boost (not decay noise) pops the icon
+            if(previous !== undefined && value - previous >= 3)
+            {
+                stat.element.classList.remove('is-up')
+                void stat.element.offsetWidth
+                stat.element.classList.add('is-up')
+            }
         }
     }
 
@@ -444,6 +458,15 @@ export default class UI extends EventEmitter
             if(this.toast.timer <= 0)
             {
                 this.elements.toast.classList.remove('is-visible')
+            }
+        }
+
+        if(this.countdown.timer > 0)
+        {
+            this.countdown.timer -= delta
+            if(this.countdown.timer <= 0)
+            {
+                this.elements.countdown.classList.remove('is-visible')
             }
         }
 

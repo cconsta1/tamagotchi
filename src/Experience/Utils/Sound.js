@@ -13,9 +13,31 @@ export default class Sound
         this.context = null
         this.buffers = {}
         this.muted = false
+        this.volume = 0.8
 
         this.setSynths()
         this.setUnlock()
+        this.setDebug()
+    }
+
+    // Audition every effect
+    setDebug()
+    {
+        const debug = this.experience.debug
+        if(!debug.active)
+        {
+            return
+        }
+
+        this.debugFolder = debug.ui.addFolder('Sound')
+        this.debugFolder.add(this, 'volume').min(0).max(1).step(0.01).onChange(() =>
+        {
+            this.setMuted(this.muted)
+        })
+        for(const name in this.synths)
+        {
+            this.debugFolder.add({ [name]: () => this.play(name) }, name)
+        }
     }
 
     // Browsers only allow audio after a user gesture
@@ -36,7 +58,7 @@ export default class Sound
 
         this.context = new AudioContext()
         this.master = this.context.createGain()
-        this.master.gain.value = this.muted ? 0 : 0.8
+        this.master.gain.value = this.muted ? 0 : this.volume
         this.master.connect(this.context.destination)
 
         // One second of white noise, shared by the noisy effects
@@ -231,7 +253,7 @@ export default class Sound
 
         if(this.master)
         {
-            this.master.gain.value = muted ? 0 : 0.8
+            this.master.gain.value = muted ? 0 : this.volume
         }
     }
 
