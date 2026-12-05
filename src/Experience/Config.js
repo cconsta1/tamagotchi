@@ -1,13 +1,65 @@
 // Every gameplay number lives here, times are in seconds
 export default {
-    // Colours
+    // Soft pastel palette, robot colours are keyed by the GLB material names
     palette:
     {
-        robot: ['#ffb3ba', '#bae1ff', '#ffffba', '#baffc9', '#ffd9ba', '#e0bbff'],
-        giftBox: ['#ffaec9', '#ffd3ba', '#baffd8', '#b4e7ff', '#dfc4ff'],
-        background: '#fdf1e2',
-        backgroundDusk: '#f6e0cc',
-        fog: '#f8e7d4'
+        robot:
+        {
+            Main: '#ffc98f',
+            Grey: '#d3c8f4',
+            Black: '#4b3f66'
+        },
+        giftBox:
+        {
+            box: '#c9b5ff',
+            ribbon: '#ff9fb8'
+        },
+        island:
+        {
+            top: '#c4ecc9',
+            side: '#f7dcc0',
+            rim: '#efc6a6',
+            rock: '#d9d0ec',
+            tuft: '#8fd4a5',
+            pad: '#fff1c9',
+            padGlow: '#7fe9ff'
+        },
+        day:
+        {
+            skyTop: '#9fc4ff',
+            skyHorizon: '#ffe6d6',
+            skyBottom: '#ffd3c4',
+            key: '#ffd7ae',
+            hemiSky: '#fff1e6',
+            hemiGround: '#e9c7d8'
+        },
+        night:
+        {
+            skyTop: '#16163a',
+            skyHorizon: '#47407a',
+            skyBottom: '#2a2550',
+            key: '#9ab0ff',
+            hemiSky: '#6d71b8',
+            hemiGround: '#352c55'
+        },
+        blobShadow: '#5c4a70'
+    },
+
+    // Lighting and post-processing
+    render:
+    {
+        toneMapping: 'neutral', // neutral, aces or agx
+        toneMappingExposure: 1.0,
+        keyIntensity: 2.2,
+        hemiIntensity: 1.1,
+        nightKeyIntensity: 0.35,
+        nightHemiIntensity: 0.45,
+        environmentIntensity: 0.3,
+        fogNear: 24,
+        fogFar: 60,
+        toonSteps: [0.45, 0.68, 0.86, 1],
+        bloom: { strength: 0.45, radius: 0.5, threshold: 1.1 },
+        postMinWidth: 700 // Smaller screens skip post-processing
     },
 
     // Time
@@ -45,15 +97,17 @@ export default {
     {
         scale: 1.05,
         crossFade: 0.4,
-        emoteFade: 0.5
+        emoteFade: 0.5,
+        breathSpeed: 2.4,
+        breathAmount: 0.014
     },
 
     // Camera
     camera:
     {
-        fov: 44,
-        position: [-9, 5.4, 16],
-        target: [0, 2, 0],
+        fov: 40,
+        position: [- 8.5, 6.5, 14.5],
+        target: [0, 1.2, 0],
         minDistance: 6,
         maxDistance: 18
     },

@@ -14,6 +14,7 @@ export default class GiftBox extends EventEmitter
         this.sound = this.experience.sound
         this.debug = this.experience.debug
         this.config = this.experience.config
+        this.environment = this.experience.world.environment
 
         // Setup
         this.resource = this.resources.items.giftBoxModel
@@ -34,30 +35,51 @@ export default class GiftBox extends EventEmitter
     setModel()
     {
         this.model = this.resource.scene
-        this.model.scale.setScalar(0.52)
+        this.model.scale.setScalar(0.42)
         this.scene.add(this.model)
 
-        // Pastel tint and shadows
-        let index = 0
-        const palette = this.config.palette.giftBox
+        // Toon material, the texture keeps its baked shading
         this.model.traverse((child) =>
         {
             if(child.isMesh)
             {
-                const swatch = new THREE.Color(palette[index % palette.length])
-                const material = child.material.clone()
-                material.color.lerp(swatch, 0.75)
-                material.metalness = Math.min(0.24, material.metalness + 0.1)
-                material.roughness = THREE.MathUtils.clamp(material.roughness + 0.04, 0.42, 0.74)
-                material.emissive = swatch.clone().multiplyScalar(0.07)
-                material.emissiveIntensity = 0.18
-                material.flatShading = true
-                child.material = material
+                const original = child.material
+                child.material = this.createMaterial(original.map)
+                original.dispose()
                 child.castShadow = true
                 child.receiveShadow = true
-                index++
             }
         })
+    }
+
+    // The texture is pure blue box and pure red ribbon: remap both to pastels
+    createMaterial(map)
+    {
+        const palette = this.config.palette.giftBox
+        const material = this.environment.createToonMaterial({ map, side: THREE.DoubleSide })
+
+        material.onBeforeCompile = (shader) =>
+        {
+            shader.uniforms.uBoxColor = { value: new THREE.Color(palette.box) }
+            shader.uniforms.uRibbonColor = { value: new THREE.Color(palette.ribbon) }
+
+            shader.fragmentShader = shader.fragmentShader
+                .replace(
+                    '#include <common>',
+                    `#include <common>
+                    uniform vec3 uBoxColor;
+                    uniform vec3 uRibbonColor;`
+                )
+                .replace(
+                    '#include <map_fragment>',
+                    `vec4 boxTexel = texture2D(map, vMapUv);
+                    float ribbonMask = smoothstep(- 0.1, 0.1, boxTexel.r - boxTexel.b);
+                    float bakedShade = smoothstep(0.02, 0.6, max(boxTexel.r, boxTexel.b));
+                    diffuseColor.rgb *= mix(uBoxColor, uRibbonColor, ribbonMask) * mix(0.55, 1.0, bakedShade);`
+                )
+        }
+
+        return material
     }
 
     setAnimation()

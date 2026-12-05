@@ -10,10 +10,13 @@ export default class Pet
         this.resources = this.experience.resources
         this.debug = this.experience.debug
         this.config = this.experience.config
+        this.time = this.experience.time
+        this.environment = this.experience.world.environment
 
         // Setup
         this.resource = this.resources.items.robotModel
         this.alive = true
+        this.baseScale = this.config.pet.scale
 
         // Debug
         if(this.debug.active)
@@ -22,6 +25,7 @@ export default class Pet
         }
 
         this.setModel()
+        this.setBlobShadow()
         this.setFace()
         this.setAnimation()
     }
@@ -29,32 +33,58 @@ export default class Pet
     setModel()
     {
         this.model = this.resource.scene
-        this.model.scale.setScalar(this.config.pet.scale)
-        this.model.position.set(0, - 0.05, 0)
+        this.model.scale.setScalar(this.baseScale)
         this.model.visible = false
         this.scene.add(this.model)
 
-        // Pastel tint and shadows
-        let index = 0
+        // One toon material per GLB material, coloured from the palette
         const palette = this.config.palette.robot
+        this.materials = {}
         this.model.traverse((child) =>
         {
             if(child.isMesh)
             {
-                const swatch = new THREE.Color(palette[index % palette.length])
-                const material = child.material.clone()
-                material.color.lerp(swatch, 0.75)
-                material.metalness = Math.min(0.25, material.metalness + 0.08)
-                material.roughness = THREE.MathUtils.clamp(material.roughness, 0.5, 0.72)
-                material.emissive = swatch.clone().multiplyScalar(0.1)
-                material.emissiveIntensity = 0.2
-                material.flatShading = true
-                child.material = material
+                const name = child.material.name
+                if(!this.materials[name])
+                {
+                    this.materials[name] = this.environment.createToonMaterial({ color: palette[name] ?? child.material.color })
+                    child.material.dispose()
+                }
+                child.material = this.materials[name]
                 child.castShadow = true
                 child.receiveShadow = true
-                index++
             }
         })
+    }
+
+    // Soft dark disc that follows the pet, under the real shadow
+    setBlobShadow()
+    {
+        const size = 128
+        const canvas = document.createElement('canvas')
+        canvas.width = size
+        canvas.height = size
+        const context = canvas.getContext('2d')
+        const gradient = context.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2)
+        gradient.addColorStop(0, 'rgba(255, 255, 255, 1)')
+        gradient.addColorStop(1, 'rgba(255, 255, 255, 0)')
+        context.fillStyle = gradient
+        context.fillRect(0, 0, size, size)
+
+        this.blobShadow = new THREE.Mesh(
+            new THREE.PlaneGeometry(1.8, 1.8),
+            new THREE.MeshBasicMaterial({
+                color: this.config.palette.blobShadow,
+                alphaMap: new THREE.CanvasTexture(canvas),
+                transparent: true,
+                opacity: 0.35,
+                depthWrite: false
+            })
+        )
+        this.blobShadow.rotation.x = - Math.PI * 0.5
+        this.blobShadow.position.y = 0.015
+        this.blobShadow.visible = false
+        this.scene.add(this.blobShadow)
     }
 
     // The face mesh carries the Angry, Surprised and Sad morph targets
@@ -131,6 +161,7 @@ export default class Pet
     spawn()
     {
         this.model.visible = true
+        this.blobShadow.visible = true
         this.fadeToAction(this.animation.base, this.config.pet.crossFade)
     }
 
@@ -162,8 +193,24 @@ export default class Pet
         this.face.morphTargetInfluences[this.morphs.Sad] = value
     }
 
+    // Gentle breathing: a slow squash and stretch around the base scale
+    updateBreathing()
+    {
+        const breath = this.alive ? Math.sin(this.time.elapsed * 0.001 * this.config.pet.breathSpeed) * this.config.pet.breathAmount : 0
+        this.model.scale.set(
+            this.baseScale * (1 - breath * 0.5),
+            this.baseScale * (1 + breath),
+            this.baseScale * (1 - breath * 0.5)
+        )
+    }
+
     update(delta)
     {
         this.animation.mixer.update(delta)
+        this.updateBreathing()
+
+        // Blob shadow follows on the ground
+        this.blobShadow.position.x = this.model.position.x
+        this.blobShadow.position.z = this.model.position.z
     }
 }

@@ -8,6 +8,7 @@ export default class Mess
         this.experience = new Experience()
         this.scene = this.experience.scene
         this.config = this.experience.config.mess
+        this.environment = this.experience.world.environment
 
         // Setup
         this.items = []
@@ -26,12 +27,7 @@ export default class Mess
 
     setMaterial()
     {
-        this.material = new THREE.MeshStandardMaterial({
-            color: '#b89682',
-            roughness: 0.68,
-            metalness: 0.08,
-            flatShading: true
-        })
+        this.material = this.environment.createToonMaterial({ color: '#b89682' })
     }
 
     // Drop a bit of scrap behind the pet, away from other scraps

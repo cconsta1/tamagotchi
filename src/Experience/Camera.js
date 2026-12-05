@@ -18,7 +18,7 @@ export default class Camera
 
     setInstance()
     {
-        this.instance = new THREE.PerspectiveCamera(this.config.fov, this.sizes.width / this.sizes.height, 0.1, 80)
+        this.instance = new THREE.PerspectiveCamera(this.config.fov, this.sizes.width / this.sizes.height, 0.1, 150)
         this.instance.position.fromArray(this.config.position)
         this.scene.add(this.instance)
     }
