@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import gsap from 'gsap'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import Experience from '../Experience.js'
 
@@ -203,5 +204,20 @@ export default class Environment
         this.keyLight.intensity = THREE.MathUtils.lerp(this.config.keyIntensity, this.config.nightKeyIntensity, blend)
         this.hemisphereLight.intensity = THREE.MathUtils.lerp(this.config.hemiIntensity, this.config.nightHemiIntensity, blend)
         this.scene.environmentIntensity = THREE.MathUtils.lerp(this.config.environmentIntensity, this.config.environmentIntensity * 0.3, blend)
+    }
+
+    // Lights off for bedtime, on again in the morning
+    setNight(night, duration = 2.5)
+    {
+        gsap.to(this.dayNight, {
+            value: night ? 1 : 0,
+            duration,
+            ease: 'sine.inOut',
+            overwrite: true,
+            onUpdate: () =>
+            {
+                this.applyDayNight()
+            }
+        })
     }
 }

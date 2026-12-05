@@ -152,22 +152,67 @@ export default {
         soundOffset: 0.42 // Pop sound after the open animation starts
     },
 
-    // Mess
+    // Mess: oil puddles and scrap bits
     mess:
     {
-        spawnInterval: 15,
-        minSpacing: 0.8,
-        maxAttempts: 8
+        spawnInterval: 18, // Simulation seconds
+        max: 6,
+        wipeShine: 12, // Shine per mess wiped by hand
+        minSpacing: 1.3,
+        minPetDistance: 2,
+        maxAttempts: 12
+    },
+
+    // Snack
+    food:
+    {
+        dropHeight: 6,
+        eatDistance: 1.4, // Release a dragged snack this close to eat it at once
+        hoverHeight: 0.9
+    },
+
+    // Petting
+    petting:
+    {
+        joy: 6,
+        window: 2.5, // Seconds
+        annoyAfter: 5, // This many pokes inside the window is too many
+        annoyJoy: - 6
+    },
+
+    // Sleep
+    sleep:
+    {
+        wakeEarlyBelow: 80, // Waking under this Charge costs Joy
+        wakeEarlyJoy: - 8,
+        zzzInterval: 1.1,
+        lightsDuration: 2.5
     },
 
     // Pet
     pet:
     {
-        crossFade: 0.4,
+        crossFade: 0.35,
+        emoteFade: 0.25,
         expressionSpeed: 4,
-        emoteFade: 0.5,
         breathSpeed: 2.4,
-        breathAmount: 0.014
+        breathAmount: 0.014,
+        walkSpeed: 1.9, // Units per second at scale 1
+        turnSpeed: 7,
+        arriveDistance: 0.25,
+        idleTime: [2.5, 6],
+        dustInterval: 0.28,
+        lookYaw: 1.0, // Radians the head turns at most
+        lookPitch: 0.4,
+        lookSpeed: 6,
+        hoverSquash: 0.06
+    },
+
+    // Pointer
+    pointer:
+    {
+        clickMaxMove: 8, // Pixels, more than this is a drag
+        idleLook: 3 // Seconds without moving before the pet looks back at the camera
     },
 
     // Camera
@@ -180,9 +225,11 @@ export default {
         maxDistance: 18
     },
 
-    // Log
+    // Log and speech bubble
     log:
     {
-        maxEntries: 5
+        maxEntries: 6,
+        bubbleBase: 1.8, // Seconds on screen, plus a bit per character
+        bubblePerChar: 0.045
     }
 }

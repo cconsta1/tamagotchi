@@ -11,8 +11,7 @@
 </head>
 
 <body>
-    <canvas class="webgl" aria-label="Tamagotchi playground"></canvas>
-    <div class="scene-glow" aria-hidden="true"></div>
+    <canvas class="webgl" aria-label="Tamagotchi playground: tap the robot to pet it, tap messes to wipe them, drag the snack to feed it"></canvas>
 
     <!-- Loading screen -->
     <div class="loader" data-ui="loader" role="status" aria-live="polite">
@@ -21,91 +20,78 @@
         <p class="loader__label" data-ui="loaderLabel">Booting…</p>
     </div>
 
-    <!-- HUD -->
-    <div class="ui-shell">
-        <div class="ui-stack">
-            <div class="ui-pillbar">
-                <span class="pill">Neo Pet Lab • 2026</span>
-                <span class="pill pill--status">
-                    <span class="pill__dot" aria-hidden="true"></span>
-                    Link stable
-                </span>
+    <div class="hud">
+        <!-- Stats -->
+        <section class="panel stats" aria-label="Pet status">
+            <header class="stats__head">
+                <span class="brand">Neo Pet Lab</span>
+                <span class="stage" data-ui="stageLabel">Egg</span>
+            </header>
+
+            <div class="stat" data-stat="fuel">
+                <svg class="stat__icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c3.4 4.3 6 7.6 6 11a6 6 0 0 1-12 0c0-3.4 2.6-6.7 6-11z"/></svg>
+                <span class="stat__label">Fuel</span>
+                <div class="stat__meter" role="progressbar" aria-label="Fuel" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><div class="stat__fill"></div></div>
             </div>
+            <div class="stat" data-stat="joy">
+                <svg class="stat__icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.9c0 5.4-7.5 10-7.5 10z"/></svg>
+                <span class="stat__label">Joy</span>
+                <div class="stat__meter" role="progressbar" aria-label="Joy" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><div class="stat__fill"></div></div>
+            </div>
+            <div class="stat" data-stat="shine">
+                <svg class="stat__icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg>
+                <span class="stat__label">Shine</span>
+                <div class="stat__meter" role="progressbar" aria-label="Shine" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><div class="stat__fill"></div></div>
+            </div>
+            <div class="stat" data-stat="charge">
+                <svg class="stat__icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 2 5 13.5h6L9.5 22 19 9.5h-6z"/></svg>
+                <span class="stat__label">Charge</span>
+                <div class="stat__meter" role="progressbar" aria-label="Charge" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><div class="stat__fill"></div></div>
+            </div>
+        </section>
 
-            <section class="ui-card" aria-label="Pet status and actions">
-                <div class="ui-row">
-                    <p class="ui-label">Mode</p>
-                    <span class="ui-mode" data-ui="modeLabel">Feed</span>
-                </div>
-                <div class="ui-row">
-                    <p class="ui-label">Stage</p>
-                    <span class="ui-stage" data-ui="stageLabel">Egg</span>
-                </div>
+        <!-- Top right: log and source -->
+        <div class="corner">
+            <details class="panel log-panel">
+                <summary>Log</summary>
+                <ul class="log" data-ui="eventLog"></ul>
+            </details>
+            <a href="https://github.com/cconsta1/tamagotchi" target="_blank" rel="noopener noreferrer" class="panel icon-link" aria-label="View source on GitHub">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                    <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/>
+                </svg>
+            </a>
+        </div>
 
-                <div class="ui-stats">
-                    <div class="stat" data-stat="fuel">
-                        <span class="stat__label">Fuel</span>
-                        <div class="stat__meter" role="progressbar" aria-label="Fuel" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
-                            <div class="stat__fill"></div>
-                        </div>
-                        <span class="stat__value">100</span>
-                    </div>
-                    <div class="stat" data-stat="joy">
-                        <span class="stat__label">Joy</span>
-                        <div class="stat__meter" role="progressbar" aria-label="Joy" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
-                            <div class="stat__fill"></div>
-                        </div>
-                        <span class="stat__value">100</span>
-                    </div>
-                    <div class="stat" data-stat="shine">
-                        <span class="stat__label">Shine</span>
-                        <div class="stat__meter" role="progressbar" aria-label="Shine" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
-                            <div class="stat__fill"></div>
-                        </div>
-                        <span class="stat__value">100</span>
-                    </div>
-                    <div class="stat" data-stat="charge">
-                        <span class="stat__label">Charge</span>
-                        <div class="stat__meter" role="progressbar" aria-label="Charge" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
-                            <div class="stat__fill"></div>
-                        </div>
-                        <span class="stat__value">100</span>
-                    </div>
-                </div>
+        <!-- Speech bubble above the robot, toast when there is no robot -->
+        <div class="bubble" data-ui="bubble" aria-live="polite"><span data-ui="bubbleText"></span></div>
+        <div class="toast" data-ui="toast" aria-live="polite"></div>
 
-                <p class="ui-status" data-ui="statusMessage" aria-live="polite">Tap deploy to wake your bot.</p>
+        <!-- Bottom: main call to action and the dock -->
+        <div class="bottom">
+            <button type="button" class="cta" data-action="deploy" data-ui="deployButton">Deploy egg</button>
+            <button type="button" class="cta" data-action="reboot" data-ui="rebootButton" hidden>Reboot</button>
 
-                <div class="mode-buttons" role="group" aria-label="Tamagotchi actions">
-                    <button type="button" class="mode-button is-active" data-ui="modeButton" data-mode="feed">Feed</button>
-                    <button type="button" class="mode-button" data-ui="modeButton" data-mode="play">Play</button>
-                    <button type="button" class="mode-button" data-ui="modeButton" data-mode="clean">Clean</button>
-                </div>
-
-                <button type="button" class="ui-primary" data-ui="actionButton">Do action</button>
-
-                <div class="ui-actions">
-                    <button type="button" class="ui-secondary" data-ui="deployButton">Deploy egg</button>
-                    <button type="button" class="ui-secondary" data-ui="rebootButton" disabled>Reboot</button>
-                </div>
-
-                <div class="ui-log">
-                    <p class="ui-label">Recent log</p>
-                    <ul class="log" data-ui="eventLog"></ul>
-                </div>
-            </section>
+            <nav class="panel dock" aria-label="Care actions" data-ui="dock">
+                <button type="button" class="dock__button" data-action="feed" aria-keyshortcuts="1">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="5" width="10" height="16" rx="3"/><rect x="10" y="2" width="4" height="3" rx="1"/><path class="accent" d="M12.8 8.5 9.8 13h2.4l-1 3.5 3-4.5h-2.4z"/></svg>
+                    <span>Feed</span><kbd>1</kbd>
+                </button>
+                <button type="button" class="dock__button" data-action="play" aria-keyshortcuts="2">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path class="accent" d="M12 7.2l1.5 3.1 3.3.4-2.4 2.3.6 3.3-3-1.6-3 1.6.6-3.3-2.4-2.3 3.3-.4z"/></svg>
+                    <span>Play</span><kbd>2</kbd>
+                </button>
+                <button type="button" class="dock__button" data-action="clean" aria-keyshortcuts="3">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2l1.6 5.4L17 9l-5.4 1.6L10 16l-1.6-5.4L3 9l5.4-1.6z"/><path class="accent" d="M18 13l.9 2.6 2.6.9-2.6.9L18 20l-.9-2.6-2.6-.9 2.6-.9z"/></svg>
+                    <span>Clean</span><kbd>3</kbd>
+                </button>
+                <button type="button" class="dock__button" data-action="sleep" aria-keyshortcuts="4" data-ui="sleepButton">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>
+                    <span data-ui="sleepLabel">Sleep</span><kbd>4</kbd>
+                </button>
+            </nav>
         </div>
     </div>
-
-    <div class="toast" data-ui="hatchingMessage" hidden>
-        <span>Egg hatching… sit tight!</span>
-    </div>
-
-    <a href="https://github.com/cconsta1/tamagotchi" target="_blank" rel="noopener noreferrer" class="github-link" aria-label="View source on GitHub">
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-            <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/>
-        </svg>
-        GitHub
-    </a>
 
     <script type="module" src="./script.js"></script>
 </body>

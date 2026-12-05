@@ -7,6 +7,7 @@ import Time from './Utils/Time.js'
 import Resources from './Utils/Resources.js'
 import Sound from './Utils/Sound.js'
 import Storage from './Utils/Storage.js'
+import Pointer from './Utils/Pointer.js'
 import Camera from './Camera.js'
 import Renderer from './Renderer.js'
 import World from './World/World.js'
@@ -44,6 +45,7 @@ export default class Experience
         this.storage = new Storage()
         this.sound = new Sound()
         this.camera = new Camera()
+        this.pointer = new Pointer()
         this.renderer = new Renderer()
         this.world = new World()
         this.ui = new UI()
@@ -114,6 +116,7 @@ export default class Experience
 
         this.world.destroy()
         this.ui.destroy()
+        this.pointer.destroy()
         this.camera.destroy()
         this.renderer.destroy()
         this.sound.destroy()
