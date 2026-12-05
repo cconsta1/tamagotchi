@@ -1,38 +1,61 @@
-import Lights from './Lights.js'
-import Floor from './Floor.js'
-import Box from './Box.js'
-import Robot from './Robot.js'
+import Experience from '../Experience.js'
+import EventEmitter from '../Utils/EventEmitter.js'
+import Environment from './Environment.js'
+import Island from './Island.js'
+import GiftBox from './GiftBox.js'
+import Pet from './Pet/Pet.js'
+import Mess from './Items/Mess.js'
+import Game from './Game.js'
 
-export default class World {
-    constructor({ experience }) {
-        this.experience = experience
-        this.scene = experience.scene
-        this.ui = window.tamagotchiUI
+export default class World extends EventEmitter
+{
+    constructor()
+    {
+        super()
 
-        // Allow experience consumers to grab the world reference later on
-        this.experience.world = this
+        this.experience = new Experience()
+        this.scene = this.experience.scene
+        this.resources = this.experience.resources
+        this.time = this.experience.time
 
-        this.setup()
-        this.registerEvents()
-    }
+        this.isReady = false
 
-    setup() {
-        this.lights = new Lights({ experience: this.experience })
-        this.floor = new Floor({ experience: this.experience })
-        this.box = new Box({ world: this })
-        this.robot = new Robot({ world: this })
-    }
+        // Wait for resources
+        this.resources.on('ready', () =>
+        {
+            // Setup
+            this.environment = new Environment()
+            this.island = new Island()
+            this.giftBox = new GiftBox()
+            this.pet = new Pet()
+            this.mess = new Mess()
+            this.game = new Game()
 
-    registerEvents() {
-        if (!this.box) return
-
-        this.box.on('boxHatched', () => {
-            this.robot.loadModel()
+            this.isReady = true
+            this.trigger('ready')
         })
     }
 
-    update(deltaTime) {
-        this.box?.update(deltaTime)
-        this.robot?.update(deltaTime)
+    update()
+    {
+        if(!this.isReady)
+        {
+            return
+        }
+
+        // Seconds, like the animation mixers expect
+        const delta = this.time.delta * 0.001
+
+        this.game.update(delta)
+        this.giftBox.update(delta)
+        this.pet.update(delta)
+    }
+
+    destroy()
+    {
+        if(this.isReady)
+        {
+            this.game.destroy()
+        }
     }
 }

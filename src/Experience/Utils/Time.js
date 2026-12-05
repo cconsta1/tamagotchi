@@ -10,26 +10,50 @@ export default class Time extends EventEmitter
         this.start = Date.now()
         this.current = this.start
         this.elapsed = 0
-        this.delta = 0.016 // Initialize with a typical frame time in seconds
+        this.delta = 16
+        this.maxDelta = 100
+        this.hidden = document.hidden
 
-        window.requestAnimationFrame(() =>
+        this.setVisibility()
+
+        this.frame = window.requestAnimationFrame(() =>
         {
             this.tick()
         })
     }
 
+    // Pause the simulation while the tab is hidden
+    setVisibility()
+    {
+        this.onVisibilityChange = () =>
+        {
+            this.hidden = document.hidden
+
+            // Skip the gap so the first visible frame is a normal one
+            this.current = Date.now()
+            this.trigger(this.hidden ? 'hide' : 'show')
+        }
+        document.addEventListener('visibilitychange', this.onVisibilityChange)
+    }
+
     tick()
     {
         const currentTime = Date.now()
-        this.delta = (currentTime - this.current) / 1000 // Convert milliseconds to seconds
+        this.delta = Math.min(currentTime - this.current, this.maxDelta)
         this.current = currentTime
-        this.elapsed = (this.current - this.start) / 1000 // Convert milliseconds to seconds
+        this.elapsed = this.current - this.start
 
         this.trigger('tick')
 
-        window.requestAnimationFrame(() =>
+        this.frame = window.requestAnimationFrame(() =>
         {
             this.tick()
         })
+    }
+
+    destroy()
+    {
+        window.cancelAnimationFrame(this.frame)
+        document.removeEventListener('visibilitychange', this.onVisibilityChange)
     }
 }
