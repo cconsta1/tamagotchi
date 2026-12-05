@@ -34,16 +34,26 @@ export default class UI extends EventEmitter
             loaderFill: find('loaderFill'),
             loaderLabel: find('loaderLabel'),
             modeLabel: find('modeLabel'),
-            batteryFill: find('batteryFill'),
-            batteryValue: find('batteryValue'),
-            batteryMeter: find('batteryMeter'),
+            stageLabel: find('stageLabel'),
             statusMessage: find('statusMessage'),
             modeButtons: [...document.querySelectorAll('[data-ui="modeButton"]')],
             actionButton: find('actionButton'),
             deployButton: find('deployButton'),
-            resetButton: find('resetButton'),
+            rebootButton: find('rebootButton'),
             log: find('eventLog'),
             hatching: find('hatchingMessage')
+        }
+
+        // One meter per stat
+        this.stats = {}
+        for(const element of document.querySelectorAll('[data-stat]'))
+        {
+            this.stats[element.dataset.stat] = {
+                element,
+                meter: element.querySelector('.stat__meter'),
+                fill: element.querySelector('.stat__fill'),
+                value: element.querySelector('.stat__value')
+            }
         }
     }
 
@@ -97,9 +107,9 @@ export default class UI extends EventEmitter
             this.trigger('action', ['deploy'])
         })
 
-        listen(this.elements.resetButton, () =>
+        listen(this.elements.rebootButton, () =>
         {
-            this.trigger('action', ['reset'])
+            this.trigger('action', ['reboot'])
         })
     }
 
@@ -109,9 +119,7 @@ export default class UI extends EventEmitter
 
         this.game.on('stateChange.ui', (state) =>
         {
-            this.elements.hatching.hidden = state !== 'hatching'
-            this.elements.deployButton.disabled = state !== 'egg'
-            this.elements.resetButton.disabled = state !== 'dead'
+            this.setState(state)
         })
 
         this.game.on('modeChange.ui', (mode) =>
@@ -119,24 +127,40 @@ export default class UI extends EventEmitter
             this.setMode(mode)
         })
 
-        this.game.on('batteryChange.ui', (level) =>
+        this.game.on('statsChange.ui', (stats) =>
         {
-            this.setBattery(level)
+            this.setStats(stats)
+        })
+
+        this.game.on('stageChange.ui', (stage) =>
+        {
+            this.setStage(stage)
         })
 
         this.game.on('message.ui', (text) =>
         {
-            this.elements.statusMessage.textContent = text
+            this.setMessage(text)
         })
 
-        this.game.on('log.ui', (text) =>
-        {
-            this.addLog(text)
-        })
-
-        // Initial state
+        // The game may have restored a save before we listened
+        this.setState(this.game.state)
         this.setMode(this.game.mode)
-        this.setBattery(this.game.petState.battery)
+        this.setStats(this.game.petState.stats)
+        this.setStage(this.game.petState.getStage().name)
+        this.setMessage(this.game.lastMessage)
+    }
+
+    setState(state)
+    {
+        this.elements.hatching.hidden = state !== 'hatching'
+        this.elements.deployButton.disabled = state !== 'egg'
+        this.elements.rebootButton.disabled = state !== 'dead'
+        this.state = state
+
+        if(state === 'egg' || state === 'hatching')
+        {
+            this.elements.stageLabel.textContent = 'egg'
+        }
     }
 
     setMode(mode)
@@ -148,13 +172,29 @@ export default class UI extends EventEmitter
         this.elements.modeLabel.textContent = mode
     }
 
-    setBattery(level)
+    setStats(stats)
     {
-        const clamped = Math.max(0, Math.min(100, level))
-        this.elements.batteryFill.style.transform = `scaleX(${clamped / 100})`
-        this.elements.batteryFill.classList.toggle('is-low', clamped < 30)
-        this.elements.batteryValue.textContent = `${Math.round(clamped)}%`
-        this.elements.batteryMeter.setAttribute('aria-valuenow', Math.round(clamped))
+        for(const name in this.stats)
+        {
+            const value = Math.round(stats[name])
+            const stat = this.stats[name]
+            stat.fill.style.transform = `scaleX(${value / 100})`
+            stat.value.textContent = value
+            stat.meter.setAttribute('aria-valuenow', value)
+            stat.element.classList.toggle('is-low', value < this.config.stats.low)
+        }
+    }
+
+    setStage(stage)
+    {
+        const hatched = this.state === 'alive' || this.state === 'dead'
+        this.elements.stageLabel.textContent = hatched ? stage : 'egg'
+    }
+
+    setMessage(text)
+    {
+        this.elements.statusMessage.textContent = text
+        this.addLog(text)
     }
 
     addLog(text)
@@ -190,9 +230,9 @@ export default class UI extends EventEmitter
         {
             this.game.off('stateChange.ui')
             this.game.off('modeChange.ui')
-            this.game.off('batteryChange.ui')
+            this.game.off('statsChange.ui')
+            this.game.off('stageChange.ui')
             this.game.off('message.ui')
-            this.game.off('log.ui')
         }
     }
 }

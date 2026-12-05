@@ -119,6 +119,13 @@ export default class GiftBox extends EventEmitter
         this.trigger('hatched')
     }
 
+    // Already hatched in a previous visit
+    skip()
+    {
+        this.state = 'open'
+        this.model.visible = false
+    }
+
     // Bring a fresh box back
     reset()
     {

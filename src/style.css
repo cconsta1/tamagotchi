@@ -197,29 +197,38 @@ button {
     color: var(--accent-peach);
 }
 
-.ui-battery {
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
+.ui-stage {
+    font-family: var(--pixel);
+    font-size: 0.7rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: #8f7ad6;
 }
 
-.ui-battery__top {
-    display: flex;
-    justify-content: space-between;
-    font-size: 0.78rem;
+.ui-stats {
+    display: grid;
+    gap: 0.45rem;
+}
+
+.stat {
+    display: grid;
+    grid-template-columns: 4.2rem 1fr 2rem;
+    align-items: center;
+    gap: 0.6rem;
+    font-size: 0.72rem;
     text-transform: uppercase;
-    letter-spacing: 0.12em;
+    letter-spacing: 0.1em;
     color: var(--muted);
 }
 
-.ui-battery__meter {
-    height: 14px;
+.stat__meter {
+    height: 12px;
     border-radius: 999px;
     background: rgba(12, 12, 16, 0.08);
     overflow: hidden;
 }
 
-.ui-battery__fill {
+.stat__fill {
     height: 100%;
     width: 100%;
     transform-origin: left center;
@@ -228,8 +237,13 @@ button {
     transition: transform 0.35s ease;
 }
 
-.ui-battery__fill.is-low {
+.stat.is-low .stat__fill {
     background: linear-gradient(120deg, #ff9fa6, #ffc199);
+}
+
+.stat__value {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
 }
 
 .ui-status {

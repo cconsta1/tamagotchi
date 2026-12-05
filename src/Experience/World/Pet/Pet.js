@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import gsap from 'gsap'
 import Experience from '../../Experience.js'
 
 export default class Pet
@@ -16,7 +17,7 @@ export default class Pet
         // Setup
         this.resource = this.resources.items.robotModel
         this.alive = true
-        this.baseScale = this.config.pet.scale
+        this.baseScale = this.config.stages[0].scale
 
         // Debug
         if(this.debug.active)
@@ -91,7 +92,14 @@ export default class Pet
     setFace()
     {
         this.face = this.model.getObjectByName('Head_4')
-        this.morphs = this.face.morphTargetDictionary
+        this.expression = {
+            targets: { sad: 0, angry: 0, surprised: 0 },
+            indices: {
+                sad: this.face.morphTargetDictionary.Sad,
+                angry: this.face.morphTargetDictionary.Angry,
+                surprised: this.face.morphTargetDictionary.Surprised
+            }
+        }
     }
 
     setAnimation()
@@ -160,9 +168,16 @@ export default class Pet
     // Appear on the floor and start the base loop
     spawn()
     {
+        this.alive = true
         this.model.visible = true
         this.blobShadow.visible = true
         this.fadeToAction(this.animation.base, this.config.pet.crossFade)
+    }
+
+    hide()
+    {
+        this.model.visible = false
+        this.blobShadow.visible = false
     }
 
     playEmote(name)
@@ -181,16 +196,39 @@ export default class Pet
         this.fadeToAction('Death', this.config.pet.emoteFade)
     }
 
-    revive()
+    // Size for a life stage, with a bouncy overshoot when growing
+    setStageScale(scale, animate = false)
     {
-        this.alive = true
-        this.fadeToAction(this.animation.base, this.config.pet.crossFade)
+        gsap.killTweensOf(this, 'baseScale')
+
+        if(animate)
+        {
+            gsap.to(this, { baseScale: scale, duration: 1.2, ease: 'elastic.out(1, 0.45)' })
+        }
+        else
+        {
+            this.baseScale = scale
+        }
     }
 
-    // Sadness from 0 to 1
-    setSadness(value)
+    // Morph targets ease toward these, values from 0 to 1
+    setMood(mood)
     {
-        this.face.morphTargetInfluences[this.morphs.Sad] = value
+        this.expression.targets.sad = mood.sad
+        this.expression.targets.angry = mood.angry
+        this.expression.targets.surprised = mood.surprised
+    }
+
+    updateExpression(delta)
+    {
+        const influences = this.face.morphTargetInfluences
+        const ease = 1 - Math.exp(- this.config.pet.expressionSpeed * delta)
+
+        for(const name in this.expression.targets)
+        {
+            const index = this.expression.indices[name]
+            influences[index] += (this.expression.targets[name] - influences[index]) * ease
+        }
     }
 
     // Gentle breathing: a slow squash and stretch around the base scale
@@ -207,6 +245,7 @@ export default class Pet
     update(delta)
     {
         this.animation.mixer.update(delta)
+        this.updateExpression(delta)
         this.updateBreathing()
 
         // Blob shadow follows on the ground

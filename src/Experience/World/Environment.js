@@ -204,11 +204,4 @@ export default class Environment
         this.hemisphereLight.intensity = THREE.MathUtils.lerp(this.config.hemiIntensity, this.config.nightHemiIntensity, blend)
         this.scene.environmentIntensity = THREE.MathUtils.lerp(this.config.environmentIntensity, this.config.environmentIntensity * 0.3, blend)
     }
-
-    // The scene dims a little as the battery drains, level from 0 to 1
-    setPowerLevel(level)
-    {
-        this.dayNight.value = (1 - THREE.MathUtils.clamp(level, 0, 1)) * 0.35
-        this.applyDayNight()
-    }
 }

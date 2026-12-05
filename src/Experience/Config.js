@@ -68,13 +68,81 @@ export default {
         maxDelta: 100 // ms, a long frame never counts for more than this
     },
 
-    // Battery
-    battery:
+    // Stats: Fuel (hunger), Joy (happiness), Shine (hygiene), Charge (energy)
+    stats:
     {
+        names: ['fuel', 'joy', 'shine', 'charge'],
         max: 100,
-        drainPerSecond: 100 / 300, // Empty in about 5 minutes
-        lowThreshold: 30,
-        lowReset: 35
+        start: { fuel: 80, joy: 75, shine: 100, charge: 90 },
+        decay: { fuel: 0.28, joy: 0.2, shine: 0.1, charge: 0.16 }, // Points per second
+        low: 25, // 'low' event under this
+        lowReset: 32, // ...and re-armed above this
+
+        // How stats drag each other down
+        messShineDrain: 0.07, // Extra Shine loss per mess per second
+        lowChargeJoy: 2, // Joy decay multiplier while Charge is low
+        lowFuelJoy: 1.5,
+        lowFuelCharge: 1.3,
+        lowShineJoy: 1.3,
+
+        // Sleeping
+        sleepCharge: 2.2, // Charge gained per second
+        sleepDecay: 0.35 // Other stats decay slower
+    },
+
+    // What the actions give and cost
+    actions:
+    {
+        feed: { fuel: 35 },
+        play: { joy: 25, charge: - 6, fuel: - 4 },
+        clean: { shine: 100 }
+    },
+
+    // Neglect: Fuel or Charge stuck at 0 this long kills the pet
+    neglect:
+    {
+        deathAfter: 90,
+        warnAfter: 30,
+        recoverRate: 2 // Neglect time melts this many times faster once fixed
+    },
+
+    // Life stages, entered once old enough and well cared for
+    stages:
+    [
+        { name: 'baby', scale: 0.62, minAge: 0, minCare: 0 },
+        { name: 'kid', scale: 0.85, minAge: 240, minCare: 45 },
+        { name: 'adult', scale: 1.05, minAge: 720, minCare: 55 }
+    ],
+
+    // Care quality is a slow moving average of the stats
+    care:
+    {
+        start: 70,
+        smoothing: 0.01 // Fraction per second
+    },
+
+    // Mood shown on the face
+    mood:
+    {
+        sadBelow: 45, // The lowest of Fuel, Joy and Charge under this starts looking sad
+        surpriseFade: 1.5, // Per second
+        angerFade: 0.35
+    },
+
+    // Time spent away
+    offline:
+    {
+        rate: 0.05, // Stats decay at 5% speed while the tab is closed
+        maxSeconds: 60 * 60 * 12,
+        floor: 10 // Never drops a stat below this offline, so the pet cannot die away
+    },
+
+    // Save
+    storage:
+    {
+        key: 'neo-pet-lab',
+        version: 1,
+        interval: 5
     },
 
     // Hatching
@@ -95,8 +163,8 @@ export default {
     // Pet
     pet:
     {
-        scale: 1.05,
         crossFade: 0.4,
+        expressionSpeed: 4,
         emoteFade: 0.5,
         breathSpeed: 2.4,
         breathAmount: 0.014

@@ -37,14 +37,39 @@
                     <p class="ui-label">Mode</p>
                     <span class="ui-mode" data-ui="modeLabel">Feed</span>
                 </div>
+                <div class="ui-row">
+                    <p class="ui-label">Stage</p>
+                    <span class="ui-stage" data-ui="stageLabel">Egg</span>
+                </div>
 
-                <div class="ui-battery">
-                    <div class="ui-battery__top">
-                        <span>Battery</span>
-                        <span class="ui-battery__value" data-ui="batteryValue">100%</span>
+                <div class="ui-stats">
+                    <div class="stat" data-stat="fuel">
+                        <span class="stat__label">Fuel</span>
+                        <div class="stat__meter" role="progressbar" aria-label="Fuel" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+                            <div class="stat__fill"></div>
+                        </div>
+                        <span class="stat__value">100</span>
                     </div>
-                    <div class="ui-battery__meter" role="progressbar" aria-label="Battery" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" data-ui="batteryMeter">
-                        <div class="ui-battery__fill" data-ui="batteryFill"></div>
+                    <div class="stat" data-stat="joy">
+                        <span class="stat__label">Joy</span>
+                        <div class="stat__meter" role="progressbar" aria-label="Joy" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+                            <div class="stat__fill"></div>
+                        </div>
+                        <span class="stat__value">100</span>
+                    </div>
+                    <div class="stat" data-stat="shine">
+                        <span class="stat__label">Shine</span>
+                        <div class="stat__meter" role="progressbar" aria-label="Shine" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+                            <div class="stat__fill"></div>
+                        </div>
+                        <span class="stat__value">100</span>
+                    </div>
+                    <div class="stat" data-stat="charge">
+                        <span class="stat__label">Charge</span>
+                        <div class="stat__meter" role="progressbar" aria-label="Charge" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+                            <div class="stat__fill"></div>
+                        </div>
+                        <span class="stat__value">100</span>
                     </div>
                 </div>
 
@@ -60,7 +85,7 @@
 
                 <div class="ui-actions">
                     <button type="button" class="ui-secondary" data-ui="deployButton">Deploy egg</button>
-                    <button type="button" class="ui-secondary" data-ui="resetButton" disabled>Reset pet</button>
+                    <button type="button" class="ui-secondary" data-ui="rebootButton" disabled>Reboot</button>
                 </div>
 
                 <div class="ui-log">

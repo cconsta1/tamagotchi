@@ -5,6 +5,7 @@ import Island from './Island.js'
 import GiftBox from './GiftBox.js'
 import Pet from './Pet/Pet.js'
 import Mess from './Items/Mess.js'
+import Particles from './Effects/Particles.js'
 import Game from './Game.js'
 
 export default class World extends EventEmitter
@@ -29,11 +30,20 @@ export default class World extends EventEmitter
             this.giftBox = new GiftBox()
             this.pet = new Pet()
             this.mess = new Mess()
+            this.particles = new Particles()
             this.game = new Game()
 
             this.isReady = true
             this.trigger('ready')
         })
+    }
+
+    resize()
+    {
+        if(this.isReady)
+        {
+            this.particles.resize()
+        }
     }
 
     update()
@@ -49,6 +59,7 @@ export default class World extends EventEmitter
         this.game.update(delta)
         this.giftBox.update(delta)
         this.pet.update(delta)
+        this.particles.update(delta)
     }
 
     destroy()
