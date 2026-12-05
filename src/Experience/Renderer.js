@@ -24,7 +24,7 @@ export default class Renderer {
         this.instance.toneMappingExposure = 1.15
         this.instance.shadowMap.enabled = true
         this.instance.shadowMap.autoUpdate = true
-        this.instance.shadowMap.type = THREE.PCFSoftShadowMap
+        this.instance.shadowMap.type = THREE.PCFShadowMap
         if ('useLegacyLights' in this.instance) {
             this.instance.useLegacyLights = false
         } else if ('physicallyCorrectLights' in this.instance) {
