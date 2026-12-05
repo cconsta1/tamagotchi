@@ -224,6 +224,19 @@ button {
     color: var(--ink);
 }
 
+button.icon-link {
+    padding: 0;
+}
+
+.icon-sound__off,
+.is-muted .icon-sound__waves {
+    display: none;
+}
+
+.is-muted .icon-sound__off {
+    display: inline;
+}
+
 .log-panel {
     width: min(270px, 60vw);
     padding: 0;

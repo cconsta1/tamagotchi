@@ -1,7 +1,10 @@
 import * as THREE from 'three'
+import gsap from 'gsap'
 import Experience from '../Experience.js'
 import EventEmitter from '../Utils/EventEmitter.js'
 
+// The gift box egg: wobbles, gets charged by taps, then bursts open
+// States: idle, charging, opening, open
 export default class GiftBox extends EventEmitter
 {
     constructor()
@@ -11,32 +14,45 @@ export default class GiftBox extends EventEmitter
         this.experience = new Experience()
         this.scene = this.experience.scene
         this.resources = this.experience.resources
-        this.sound = this.experience.sound
+        this.time = this.experience.time
         this.debug = this.experience.debug
         this.config = this.experience.config
         this.environment = this.experience.world.environment
+        this.particles = this.experience.world.particles
 
         // Setup
         this.resource = this.resources.items.giftBoxModel
-        this.state = 'idle' // idle, waiting, opening, open
-        this.timer = 0
+        this.state = 'idle'
+        this.charge = 0
+        this.shake = { angle: 0, squash: 0, hover: 0 }
+        this.lid = { lift: 0, spin: 0 }
+        this.calls = [] // Pending delayed taps and open, killed on reset
+        this.topPoint = new THREE.Vector3(0, 3.2, 0)
 
         // Debug
         if(this.debug.active)
         {
             this.debugFolder = this.debug.ui.addFolder('Gift box')
-            this.debugFolder.add({ hatch: () => this.hatch() }, 'hatch')
+            this.debugFolder.add({ tap: () => this.tap() }, 'tap')
+            this.debugFolder.add({ autoOpen: () => this.autoOpen() }, 'autoOpen')
         }
 
         this.setModel()
         this.setAnimation()
+        this.setLid()
+        this.setFlash()
+        this.setHitbox()
     }
 
     setModel()
     {
+        // Wobble and squash happen on a pivot at the base
+        this.group = new THREE.Group()
+        this.scene.add(this.group)
+
         this.model = this.resource.scene
         this.model.scale.setScalar(0.42)
-        this.scene.add(this.model)
+        this.group.add(this.model)
 
         // Toon material, the texture keeps its baked shading
         this.model.traverse((child) =>
@@ -82,6 +98,7 @@ export default class GiftBox extends EventEmitter
         return material
     }
 
+    // The baked clip unfolds the walls like petals
     setAnimation()
     {
         this.animation = {}
@@ -89,76 +106,216 @@ export default class GiftBox extends EventEmitter
         this.animation.action = this.animation.mixer.clipAction(this.resource.animations[0])
         this.animation.action.setLoop(THREE.LoopOnce)
         this.animation.action.clampWhenFinished = true
+        this.holdClosed()
 
         this.animation.mixer.addEventListener('finished', () =>
         {
-            this.open()
+            this.finish()
         })
     }
 
-    // Start the incubation countdown
-    hatch()
+    // Hold the clip paused on its first frame: a closed box
+    holdClosed()
     {
-        if(this.state !== 'idle')
+        this.animation.action.reset().play()
+        this.animation.action.paused = true
+        this.animation.mixer.update(0)
+    }
+
+    // The lid joint, lifted and spun on top of the clip
+    setLid()
+    {
+        this.lid.joint = this.model.getObjectByName('pasted__giftTopJnt_081')
+        this.lid.axis = new THREE.Vector3(0, 1, 0)
+        this.lid.quaternion = new THREE.Quaternion()
+    }
+
+    // Short bright light when the box bursts
+    setFlash()
+    {
+        this.flash = new THREE.PointLight('#fff2d9', 0, 14, 1.5)
+        this.flash.position.set(0, 2.5, 0)
+        this.scene.add(this.flash)
+    }
+
+    setHitbox()
+    {
+        this.hitbox = new THREE.Mesh(new THREE.BoxGeometry(3.2, 3.6, 3.2), new THREE.MeshBasicMaterial({ visible: false }))
+        this.hitbox.position.y = 1.8
+        this.group.add(this.hitbox)
+        this.hitboxList = [this.hitbox]
+    }
+
+    isTappable()
+    {
+        return this.state === 'idle' || this.state === 'charging'
+    }
+
+    // Each tap shakes harder, the last one opens the box
+    tap()
+    {
+        if(!this.isTappable())
         {
             return false
         }
 
-        this.state = 'waiting'
-        this.timer = this.config.hatch.delay
-        this.trigger('hatchStart')
+        if(this.charge >= this.config.hatch.taps)
+        {
+            return false
+        }
+
+        this.state = 'charging'
+        this.charge++
+        const taps = this.config.hatch.taps
+        const strength = this.charge / taps
+
+        // Shake: a few decaying swings, stronger with each tap
+        gsap.killTweensOf(this.shake)
+        const amplitude = 0.06 + strength * 0.16
+        gsap.timeline()
+            .to(this.shake, { angle: amplitude, squash: 0.12 * strength, duration: 0.06, ease: 'power2.out' })
+            .to(this.shake, { angle: - amplitude * 0.8, duration: 0.09, ease: 'sine.inOut' })
+            .to(this.shake, { angle: amplitude * 0.5, duration: 0.09, ease: 'sine.inOut' })
+            .to(this.shake, { angle: 0, squash: 0, duration: 0.35, ease: 'elastic.out(1, 0.4)' })
+
+        this.particles.emit('sparkles', this.topPoint, 6 + this.charge * 4)
+        this.trigger('charge', [this.charge, taps])
+
+        if(this.charge >= taps)
+        {
+            this.calls.push(gsap.delayedCall(0.25, () =>
+            {
+                this.open()
+            }))
+        }
 
         return true
     }
 
-    // The box finished unfolding
+    // The 'Deploy egg' button: the same three taps, played for you
+    autoOpen()
+    {
+        if(!this.isTappable())
+        {
+            return false
+        }
+
+        const remaining = this.config.hatch.taps - this.charge
+        for(let i = 0; i < remaining; i++)
+        {
+            this.calls.push(gsap.delayedCall(i * this.config.hatch.autoTapInterval, () =>
+            {
+                this.tap()
+            }))
+        }
+        return true
+    }
+
+    // Burst: walls unfold, lid flies, flash, confetti
     open()
     {
+        this.state = 'opening'
+        this.animation.action.reset().play()
+
+        // Lid flies up and spins away
+        gsap.fromTo(this.lid, { lift: 0, spin: 0 }, { lift: 28, spin: Math.PI * 3, duration: 0.9, ease: 'power2.out' })
+
+        // Flash
+        gsap.timeline()
+            .to(this.flash, { intensity: 60, duration: 0.08, ease: 'power2.out' })
+            .to(this.flash, { intensity: 0, duration: 0.7, ease: 'power2.in' })
+
+        this.particles.emit('confetti', this.topPoint, 90)
+        this.particles.emit('sparkles', this.topPoint, 30)
+        this.trigger('open')
+    }
+
+    // Unfolded: shrink the petals away
+    finish()
+    {
         this.state = 'open'
-        this.model.visible = false
-        this.trigger('hatched')
+        gsap.to(this.group.scale, {
+            x: 0,
+            y: 0,
+            z: 0,
+            duration: 0.45,
+            delay: 0.6,
+            ease: 'back.in(1.6)',
+            onComplete: () =>
+            {
+                this.group.visible = false
+                this.trigger('hatched')
+            }
+        })
     }
 
     // Already hatched in a previous visit
     skip()
     {
         this.state = 'open'
-        this.model.visible = false
+        this.group.visible = false
     }
 
     // Bring a fresh box back
     reset()
     {
+        for(const call of this.calls)
+        {
+            call.kill()
+        }
+        this.calls.length = 0
+        gsap.killTweensOf(this.group.scale)
+        gsap.killTweensOf(this.shake)
+        gsap.killTweensOf(this.lid)
+
         this.state = 'idle'
-        this.animation.action.stop()
-        this.animation.mixer.setTime(0)
-        this.model.visible = true
+        this.charge = 0
+        this.lid.lift = 0
+        this.lid.spin = 0
+        this.shake.angle = 0
+        this.shake.squash = 0
+        this.holdClosed()
+        this.group.visible = true
+
+        // Drop in from above
+        this.group.scale.setScalar(1)
+        this.group.position.y = 6
+        gsap.to(this.group.position, { y: 0, duration: 0.9, ease: 'bounce.out' })
+    }
+
+    setHovered(hovered)
+    {
+        gsap.to(this.shake, { hover: hovered ? 1 : 0, duration: 0.2, overwrite: 'auto' })
     }
 
     update(delta)
     {
-        // Countdown before the box opens
-        if(this.state === 'waiting')
+        if(!this.group.visible)
         {
-            this.timer -= delta
-            if(this.timer <= 0)
-            {
-                this.state = 'opening'
-                this.soundTimer = this.config.hatch.soundOffset
-                this.animation.action.reset().play()
-            }
-        }
-
-        // Pop slightly after the lid starts moving
-        if(this.state === 'opening' && this.soundTimer > 0)
-        {
-            this.soundTimer -= delta
-            if(this.soundTimer <= 0)
-            {
-                this.sound.play('popSound')
-            }
+            return
         }
 
         this.animation.mixer.update(delta)
+
+        // Lid flight on top of the clip
+        if(this.lid.lift > 0)
+        {
+            this.lid.joint.position.y += this.lid.lift
+            this.lid.quaternion.setFromAxisAngle(this.lid.axis, this.lid.spin)
+            this.lid.joint.quaternion.multiply(this.lid.quaternion)
+        }
+
+        // Idle wobble, impatient once charged, plus shake and squash
+        const elapsed = this.time.elapsed * 0.001
+        const restless = this.state === 'idle' || this.state === 'charging' ? 1 + this.charge * 0.8 : 0
+        const wobble = Math.sin(elapsed * (2.2 + this.charge)) * 0.025 * restless
+        const squash = this.shake.squash + this.shake.hover * 0.05 + Math.max(0, Math.sin(elapsed * 2.2 * 2)) * 0.015 * restless
+
+        this.group.rotation.z = wobble + this.shake.angle
+        this.group.rotation.x = Math.cos(elapsed * 1.7) * 0.012 * restless
+        if(this.state !== 'open')
+        {
+            this.group.scale.set(1 + squash * 0.6, 1 - squash, 1 + squash * 0.6)
+        }
     }
 }

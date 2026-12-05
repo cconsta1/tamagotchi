@@ -148,8 +148,8 @@ export default {
     // Hatching
     hatch:
     {
-        delay: 8, // Wobble time before the box opens
-        soundOffset: 0.42 // Pop sound after the open animation starts
+        taps: 3, // Taps to charge the box open
+        autoTapInterval: 0.45 // The Deploy button taps for you at this pace
     },
 
     // Mess: oil puddles and scrap bits

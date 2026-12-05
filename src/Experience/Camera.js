@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import gsap from 'gsap'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import Experience from './Experience.js'
 
@@ -10,10 +11,12 @@ export default class Camera
         this.sizes = this.experience.sizes
         this.scene = this.experience.scene
         this.canvas = this.experience.canvas
+        this.time = this.experience.time
         this.config = this.experience.config.camera
 
         this.setInstance()
         this.setControls()
+        this.setMoments()
     }
 
     setInstance()
@@ -41,6 +44,62 @@ export default class Camera
         this.controls.update()
     }
 
+    // Dolly and shake are an offset added after the controls, and removed before them
+    setMoments()
+    {
+        this.moments = {
+            dolly: 0, // 0 is the orbit distance, 0.3 is 30% closer
+            shake: 0,
+            offset: new THREE.Vector3(),
+            reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        }
+    }
+
+    // Lean in a little, then settle back
+    dollyIn(amount = 0.22, hold = 1.6)
+    {
+        if(this.moments.reducedMotion)
+        {
+            return
+        }
+
+        gsap.killTweensOf(this.moments, 'dolly')
+        gsap.timeline()
+            .to(this.moments, { dolly: amount, duration: 0.9, ease: 'power2.out' })
+            .to(this.moments, { dolly: 0, duration: 1.4, ease: 'power2.inOut' }, `+=${hold}`)
+    }
+
+    shake(strength = 0.25)
+    {
+        if(this.moments.reducedMotion)
+        {
+            return
+        }
+
+        gsap.killTweensOf(this.moments, 'shake')
+        gsap.fromTo(this.moments, { shake: strength }, { shake: 0, duration: 0.45, ease: 'power2.out' })
+    }
+
+    // Glide to a framing with the controls off, e.g. the mini-game view
+    moveTo(position, target, duration = 1.2)
+    {
+        this.controls.enabled = false
+        gsap.to(this.instance.position, { x: position.x, y: position.y, z: position.z, duration, ease: 'power2.inOut', overwrite: true })
+        gsap.to(this.controls.target, { x: target.x, y: target.y, z: target.z, duration, ease: 'power2.inOut', overwrite: true })
+    }
+
+    // Back to the orbit framing and the controls
+    release(duration = 1.2)
+    {
+        const position = new THREE.Vector3().fromArray(this.config.position)
+        const target = new THREE.Vector3().fromArray(this.config.target)
+        this.moveTo(position, target, duration)
+        gsap.delayedCall(duration, () =>
+        {
+            this.controls.enabled = true
+        })
+    }
+
     resize()
     {
         this.instance.aspect = this.sizes.width / this.sizes.height
@@ -49,7 +108,21 @@ export default class Camera
 
     update()
     {
+        const moments = this.moments
+
+        // Let the controls see the plain orbit position
+        this.instance.position.sub(moments.offset)
         this.controls.update()
+
+        // Dolly toward the target, plus a little random shake
+        moments.offset.subVectors(this.controls.target, this.instance.position).multiplyScalar(moments.dolly)
+        if(moments.shake > 0)
+        {
+            moments.offset.x += (Math.random() - 0.5) * moments.shake
+            moments.offset.y += (Math.random() - 0.5) * moments.shake
+            moments.offset.z += (Math.random() - 0.5) * moments.shake
+        }
+        this.instance.position.add(moments.offset)
     }
 
     destroy()

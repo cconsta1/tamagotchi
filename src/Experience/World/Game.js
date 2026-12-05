@@ -12,6 +12,7 @@ const LOW_MESSAGES = {
 }
 const PET_LINES = ['Hehe!', 'Beep boop ♥', 'More pats!', 'That tickles!', 'Whirr…', '♥']
 const EAT_LINES = ['Yum, fresh fuel!', 'Crunchy volts!', 'Mmm, tasty amps!']
+const CHARGE_LINES = ['Something is moving in there…', 'It\'s getting warmer!', 'Here it comes!']
 
 // Top-level state machine: egg -> hatching -> alive -> dead
 // Coordinates the pet, items and effects, and answers the UI's actions
@@ -42,7 +43,7 @@ export default class Game extends EventEmitter
         // Setup
         this.state = 'egg'
         this.sleep = 'awake' // awake, bedtime, asleep
-        this.lastMessage = 'Tap deploy to wake your bot.'
+        this.lastMessage = 'Tap the gift box to wake your bot!'
         this.timeScale = 1
         this.saveTimer = this.config.storage.interval
         this.zzzTimer = 0
@@ -53,6 +54,7 @@ export default class Game extends EventEmitter
         this.lookPoint = new THREE.Vector3()
         this.dropPoint = new THREE.Vector3()
         this.anchorPoint = new THREE.Vector3()
+        this.hatchCall = null
         this.petState = new PetState(this.config)
 
         this.setUIEvents()
@@ -74,12 +76,40 @@ export default class Game extends EventEmitter
         })
     }
 
+    // Tap, tap, tap: the box shakes harder, bursts, and the robot pops out
     setGiftBoxEvents()
     {
-        this.giftBox.on('hatchStart.game', () =>
+        this.giftBox.on('charge.game', (charge, taps) =>
         {
-            this.setState('hatching')
-            this.say('Egg wobbling… almost ready!')
+            if(this.state === 'egg')
+            {
+                this.setState('hatching')
+            }
+
+            const strength = charge / taps
+            this.sound.play('shake', { pitch: 1 + strength * 0.5 })
+            this.camera.shake(0.04 + strength * 0.08)
+            this.say(CHARGE_LINES[Math.min(charge, CHARGE_LINES.length) - 1])
+        })
+
+        this.giftBox.on('open.game', () =>
+        {
+            this.clearHover()
+            this.sound.play('hatch')
+            this.camera.dollyIn(0.25, 1.8)
+
+            // A beat for the lid to clear, then pop out with an overshoot
+            this.hatchCall = gsap.delayedCall(0.3, () =>
+            {
+                this.hatchCall = null
+                this.petState.reset()
+                this.pet.setStageScale(0.01)
+                this.pet.spawn()
+                this.pet.setStageScale(this.petState.getStage().scale, true, 'back.out(3)')
+                this.pet.playEmote('Wave', this.camera.instance.position)
+                this.petState.startle(1)
+                this.particles.emit('hearts', this.giftBox.topPoint, 8)
+            })
         })
 
         this.giftBox.on('hatched.game', () =>
@@ -117,6 +147,7 @@ export default class Game extends EventEmitter
     {
         this.food.on('landed.game', () =>
         {
+            this.sound.play('pop', { pitch: 0.8, volume: 0.6 })
             if(this.canWalk())
             {
                 this.pet.goTo(this.food.group.position, 'food')
@@ -138,6 +169,8 @@ export default class Game extends EventEmitter
 
         this.petState.on('neglectWarning', () =>
         {
+            this.sound.play('sad', { pitch: 1.3, volume: 0.6 })
+            this.camera.shake(0.2)
             this.say('Help! My systems are shutting down…')
         })
 
@@ -192,7 +225,11 @@ export default class Game extends EventEmitter
                 return
             }
 
-            if(hit.kind === 'pet')
+            if(hit.kind === 'giftBox')
+            {
+                this.giftBox.tap()
+            }
+            else if(hit.kind === 'pet')
             {
                 this.petPet(hit.part)
             }
@@ -218,6 +255,7 @@ export default class Game extends EventEmitter
         }
 
         this.sound.setMuted(Boolean(save.muted))
+        this.trigger('muteChange', [this.sound.muted])
 
         if(!save.hatched)
         {
@@ -275,13 +313,7 @@ export default class Game extends EventEmitter
 
         // Events
         const actions = {
-            hatch: () =>
-            {
-                if(this.giftBox.hatch())
-                {
-                    this.giftBox.timer = 0
-                }
-            },
+            hatch: () => this.giftBox.autoOpen(),
             evolve: () => this.petState.evolve(),
             spawnMess: () => this.mess.spawn(this.pet.model.position),
             kill: () => this.petState.die(),
@@ -304,7 +336,16 @@ export default class Game extends EventEmitter
     {
         if(name === 'deploy')
         {
-            this.giftBox.hatch()
+            this.giftBox.autoOpen()
+            return
+        }
+
+        if(name === 'mute')
+        {
+            this.sound.setMuted(!this.sound.muted)
+            this.trigger('muteChange', [this.sound.muted])
+            this.sound.play('pop')
+            this.save()
             return
         }
 
@@ -370,6 +411,7 @@ export default class Game extends EventEmitter
         this.dropPoint.set(position.x + Math.sin(angle) * 2.4, 0, position.z + Math.cos(angle) * 2.4)
         this.pet.clampToIsland(this.dropPoint)
         this.food.drop(this.dropPoint)
+        this.sound.play('pop', { pitch: 1.2 })
         this.say('Snack incoming!')
     }
 
@@ -410,7 +452,7 @@ export default class Game extends EventEmitter
         this.petState.apply(this.config.actions.feed)
         this.petState.startle(0.5)
         this.pet.playEmote('Jump', this.camera.instance.position)
-        this.sound.play('popSound', { rate: 1.3 })
+        this.sound.play('eat')
         this.say(EAT_LINES[Math.floor(Math.random() * EAT_LINES.length)])
     }
 
@@ -420,6 +462,7 @@ export default class Game extends EventEmitter
         this.petState.apply(this.config.actions.play)
         this.pet.playEmote('Dance', this.camera.instance.position)
         this.emitAtHead('hearts', 6)
+        this.sound.play('chirp', { pitch: 1.1 })
         this.say('Playtime! Watch my moves!')
     }
 
@@ -439,7 +482,8 @@ export default class Game extends EventEmitter
         this.petState.apply(this.config.actions.clean)
         this.pet.playEmote('ThumbsUp', this.camera.instance.position)
         this.emitAtHead('sparkles', 12)
-        this.sound.play('popSound', { rate: 1.6 })
+        this.sound.play('wipe', { pitch: 0.8 })
+        this.sound.play('coin', { volume: 0.6 })
         this.say(wiped.length ? 'All tidy and shiny!' : 'Polished to a shine!')
     }
 
@@ -452,7 +496,7 @@ export default class Game extends EventEmitter
 
         this.particles.emit('sparkles', item.group.position, 12)
         this.petState.apply({ shine: this.config.mess.wipeShine })
-        this.sound.play('popSound', { rate: 1.8, volume: 0.6 })
+        this.sound.play('wipe', { pitch: 1 + Math.random() * 0.3, volume: 0.7 })
         if(this.mess.items.length <= 1)
         {
             this.say('Sparkly clean, thanks!')
@@ -468,6 +512,7 @@ export default class Game extends EventEmitter
             this.food.clear()
             this.environment.setNight(true, this.config.sleep.lightsDuration)
             this.pet.goTo(this.island.chargingPad.position, 'bed')
+            this.sound.play('whoosh', { pitch: 0.7 })
             this.trigger('sleepChange', [true])
             this.say('Lights out… heading to my charger.')
         }
@@ -495,6 +540,7 @@ export default class Game extends EventEmitter
         this.sleep = 'awake'
         this.petState.setSleeping(false)
         this.environment.setNight(false, config.lightsDuration)
+        this.sound.play('whoosh', { pitch: 1.3 })
         if(this.pet.brain.activity === 'walk')
         {
             this.pet.setIdle()
@@ -509,13 +555,17 @@ export default class Game extends EventEmitter
     /**
      * Pointer interactions
      */
-    // What is under the pointer: pet, food or a mess
+    // What is under the pointer: the gift box, the pet, food or a mess
     pick()
     {
         const targets = this.targets
         targets.length = 0
 
-        if(this.state === 'alive')
+        if(this.giftBox.isTappable())
+        {
+            targets.push(...this.giftBox.hitboxList)
+        }
+        else if(this.state === 'alive')
         {
             targets.push(...this.pet.hitboxList)
             if(this.food.isAvailable())
@@ -532,6 +582,10 @@ export default class Game extends EventEmitter
         }
 
         const object = hit.object
+        if(object === this.giftBox.hitbox)
+        {
+            return { kind: 'giftBox' }
+        }
         if(object.userData.part)
         {
             return { kind: 'pet', part: object.userData.part }
@@ -564,6 +618,13 @@ export default class Game extends EventEmitter
         this.trigger('cursor', [hit ? (hit.kind === 'food' ? 'grab' : 'pointer') : ''])
     }
 
+    clearHover()
+    {
+        this.setHovered(this.hovered, false)
+        this.hovered = null
+        this.trigger('cursor', [''])
+    }
+
     setHovered(hit, hovered)
     {
         if(!hit)
@@ -571,7 +632,11 @@ export default class Game extends EventEmitter
             return
         }
 
-        if(hit.kind === 'pet')
+        if(hit.kind === 'giftBox')
+        {
+            this.giftBox.setHovered(hovered)
+        }
+        else if(hit.kind === 'pet')
         {
             this.pet.setHovered(hovered)
         }
@@ -651,7 +716,8 @@ export default class Game extends EventEmitter
             this.petState.annoy(1)
             this.petState.apply({ joy: config.annoyJoy })
             this.pet.playEmote('No', this.camera.instance.position)
-            this.sound.play('popSound', { rate: 0.6 })
+            this.sound.play('annoyed')
+            this.camera.shake(0.15)
             this.say('Hey! That\'s too much poking!')
             return
         }
@@ -660,7 +726,7 @@ export default class Game extends EventEmitter
         this.petState.startle(0.25)
         this.pet.playEmote(part === 'head' ? 'Wave' : 'Yes', this.camera.instance.position)
         this.emitAtHead('hearts', 5)
-        this.sound.play('popSound', { rate: 1.2 + this.petState.stats.joy * 0.008, volume: 0.7 })
+        this.sound.play('chirp', { pitch: 0.85 + this.petState.stats.joy * 0.004 + Math.random() * 0.08, volume: 0.8 })
         this.say(PET_LINES[Math.floor(Math.random() * PET_LINES.length)])
     }
 
@@ -690,17 +756,11 @@ export default class Game extends EventEmitter
     /**
      * Life cycle
      */
+    // The box is gone: the robot is ours
     hatch()
     {
-        this.petState.reset()
         this.mess.clearAll()
         this.mess.resetTimer()
-
-        // Pop out from nothing to baby size
-        this.pet.setStageScale(0.01)
-        this.pet.spawn()
-        this.pet.setStageScale(this.petState.getStage().scale, true)
-        this.petState.startle(1)
 
         this.setState('alive')
         this.trigger('stageChange', [this.petState.getStage().name])
@@ -720,7 +780,8 @@ export default class Game extends EventEmitter
         this.petState.startle(1)
         this.emitAtHead('confetti', 70)
         this.emitAtHead('sparkles', 24)
-        this.sound.play('popSound', { rate: 1.4 })
+        this.sound.play('levelUp')
+        this.camera.dollyIn(0.2, 1.4)
 
         this.trigger('stageChange', [name])
         this.say(`I grew up! I'm a ${name} now.`)
@@ -737,6 +798,8 @@ export default class Game extends EventEmitter
         }
         this.food.clear()
         this.pet.die()
+        this.sound.play('sad')
+        this.camera.shake(0.3)
         this.setState('dead')
         this.say('Oh no! Your buddy powered down. Reboot to start over')
         this.save()
@@ -745,14 +808,18 @@ export default class Game extends EventEmitter
     // Back to a fresh gift box
     reboot()
     {
+        this.hatchCall?.kill()
+        this.hatchCall = null
+        this.clearHover()
         this.mess.clearAll()
         this.food.clear()
         this.petState.reset()
         this.pet.hide()
         this.giftBox.reset()
+        this.sound.play('pop', { pitch: 0.7 })
         this.setState('egg')
         this.trigger('stageChange', [this.petState.getStage().name])
-        this.say('Fresh egg delivered. Tap deploy to wake your bot.')
+        this.say('Fresh gift delivered. Tap it to wake your bot!')
         this.save()
     }
 
@@ -844,7 +911,14 @@ export default class Game extends EventEmitter
 
     destroy()
     {
+        this.hatchCall?.kill()
         this.ui.off('action.game')
+        this.giftBox.off('charge.game')
+        this.giftBox.off('open.game')
+        this.giftBox.off('hatched.game')
+        this.pet.off('arrive.game')
+        this.pet.off('asleep.game')
+        this.food.off('landed.game')
         this.storage.off('save.game')
         this.pointer.off('down.game')
         this.pointer.off('move.game')

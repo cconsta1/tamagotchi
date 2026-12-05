@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import Experience from '../Experience.js'
 import EventEmitter from '../Utils/EventEmitter.js'
 
-const KEYS = { Digit1: 'feed', Digit2: 'play', Digit3: 'clean', Digit4: 'sleep', Numpad1: 'feed', Numpad2: 'play', Numpad3: 'clean', Numpad4: 'sleep' }
+const KEYS = { Digit1: 'feed', Digit2: 'play', Digit3: 'clean', Digit4: 'sleep', Numpad1: 'feed', Numpad2: 'play', Numpad3: 'clean', Numpad4: 'sleep', KeyM: 'mute' }
 
 // Owns all the DOM: loader, HUD, speech bubble, toast, log
 // Talks to the game only through events: 'action' out, game events in
@@ -55,6 +55,7 @@ export default class UI extends EventEmitter
             dock: find('dock'),
             sleepButton: find('sleepButton'),
             sleepLabel: find('sleepLabel'),
+            muteButton: find('muteButton'),
             log: find('eventLog'),
             actionButtons: [...document.querySelectorAll('[data-action]')],
             dockButtons: [...document.querySelectorAll('.dock [data-action]')]
@@ -108,7 +109,7 @@ export default class UI extends EventEmitter
         }
     }
 
-    // 1 to 4 for the dock
+    // 1 to 4 for the dock, M to mute
     setKeyboard()
     {
         this.onKeyDown = (event) =>
@@ -159,12 +160,18 @@ export default class UI extends EventEmitter
             this.experience.canvas.style.cursor = cursor
         })
 
+        this.game.on('muteChange.ui', (muted) =>
+        {
+            this.setMuted(muted)
+        })
+
         // The game may have restored a save before we listened
         this.setState(this.game.state)
         this.setStats(this.game.petState.stats)
         this.setStage(this.game.petState.getStage().name)
         this.setSleeping(this.game.sleep !== 'awake')
         this.setMessage(this.game.lastMessage)
+        this.setMuted(this.experience.sound.muted)
     }
 
     setState(state)
@@ -206,6 +213,15 @@ export default class UI extends EventEmitter
     {
         this.elements.sleepLabel.textContent = sleeping ? 'Wake' : 'Sleep'
         this.elements.sleepButton.classList.toggle('is-active', sleeping)
+    }
+
+    setMuted(muted)
+    {
+        const button = this.elements.muteButton
+        button.classList.toggle('is-muted', muted)
+        button.setAttribute('aria-pressed', String(muted))
+        button.setAttribute('aria-label', muted ? 'Unmute sound (M)' : 'Mute sound (M)')
+        button.title = button.getAttribute('aria-label')
     }
 
     // The robot says it in a bubble; before it exists, a toast says it
@@ -304,6 +320,7 @@ export default class UI extends EventEmitter
             this.game.off('sleepChange.ui')
             this.game.off('message.ui')
             this.game.off('cursor.ui')
+            this.game.off('muteChange.ui')
         }
     }
 }

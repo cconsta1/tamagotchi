@@ -302,13 +302,13 @@ export default class Pet extends EventEmitter
     }
 
     // Size for a life stage, with a bouncy overshoot when growing
-    setStageScale(scale, animate = false)
+    setStageScale(scale, animate = false, ease = 'elastic.out(1, 0.45)')
     {
         gsap.killTweensOf(this, 'baseScale')
 
         if(animate)
         {
-            gsap.to(this, { baseScale: scale, duration: 1.2, ease: 'elastic.out(1, 0.45)' })
+            gsap.to(this, { baseScale: scale, duration: ease.startsWith('back') ? 0.7 : 1.2, ease })
         }
         else
         {
