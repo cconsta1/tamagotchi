@@ -510,6 +510,16 @@ button {
     line-height: 1.4;
 }
 
+/* Credits sit under the newest entries, at the foot of the log */
+.log::after {
+    content: 'Robot by Quaternius, CC0 · three.js · GSAP';
+    flex-shrink: 0;
+    padding-top: var(--s1);
+    border-top: 1px solid var(--line);
+    font-size: var(--fs-12);
+    color: var(--muted);
+}
+
 .log time {
     display: block;
     font-family: var(--pixel);

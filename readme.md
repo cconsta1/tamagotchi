@@ -16,8 +16,8 @@ The build uses relative paths (`base: './'`), so you can host `dist/` from any f
 
 ## How to play
 
-1. **Hatch:** tap the egg three times. Each tap shakes it harder and cracks one more stretch of its seam, and the third one pops it open. **Deploy egg** does the same taps for you.
-2. **Look after four stats.** They drain over time, and a low stat wiggles red in the HUD.
+1. **Hatch:** tap the capsule egg three times. Each tap shakes it harder and cracks one more stretch of its seam, and the third one pops it open. **Deploy egg** does the same taps for you.
+2. **Look after four stats.** They drain over time. A low stat turns red on the LCD, and the robot beeps three times when one first runs low (then stays quiet for a while).
    - **Fuel:** feed it.
    - **Joy:** play with it, or pet it.
    - **Shine:** wipe away the smoking spent cells it drops after each meal (and now and then).
@@ -36,7 +36,8 @@ Your pet is saved in the browser. When you come back, the time you were away cou
 | Clean | Clean button, or tap a single mess | `3` |
 | Sleep / wake | Sleep button | `4` |
 | Pet it | Tap the robot (not too often, or it gets annoyed) | |
-| Mute | Speaker button | `M` |
+| Next action, confirm, back | `A`, `B` and `C` keys under the dock | |
+| Mute | Speaker button, or `C` when nothing is selected | `M` |
 | Orbit the camera | Drag the background, scroll or pinch to zoom | |
 
 ### Bolt Catch
@@ -56,11 +57,11 @@ Add `#debug` to the URL, for example `http://localhost:5173/#debug`. The panel h
 - **Game:** stat sliders, care and age, a time-scale speed-up, plus hatch, evolve, spawn mess, kill and reset-save buttons.
 - **Bolt Catch:** every tuning value, plus start round, end round and reset best.
 - **Pet:** play any animation clip.
-- **Egg:** tap and auto-open buttons.
+- **Egg:** tap and auto-open buttons, plus a scale slider (egg height as a multiple of the baby robot's measured height).
 - **Camera:** dolly, shake and a reduced-motion toggle.
 - **Sound:** master volume and a button to audition every effect.
 - **Renderer:** tone mapping, exposure, post-processing and bloom.
-- **Environment:** key light position, environment intensity and the day/night blend.
+- **Environment:** key light position, shadow bias and the day/night blend.
 - **Particles:** a button to fire every preset.
 
 ## How the code is organised
@@ -84,7 +85,7 @@ src/
     World/
       World.js              builds the world once resources are loaded
       Game.js               state machine: egg, hatching, alive, minigame, dead
-      Environment.js, Island.js, Egg.js
+      Environment.js, Island.js, Egg.js, Outline.js
       Pet/Pet.js            the robot: animations, face, head look, walking
       Pet/PetState.js       the simulation, pure JS and unit tested
       Items/Food.js, Items/Mess.js
@@ -92,7 +93,7 @@ src/
       MiniGame/BoltCatch.js
 ```
 
-Every sound is synthesized with Web Audio. To use a recorded sound instead, set a `path` on a slot in `sources.js` that has the same name.
+Every sound is a chiptune effect synthesized with Web Audio (square and triangle oscillators, a little noise, a limiter on the master). To use a recorded sound instead, set a `path` on a slot in `sources.js` that has the same name.
 
 ## Credits
 
