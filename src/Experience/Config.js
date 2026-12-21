@@ -337,5 +337,11 @@ export default {
         maxEntries: 6,
         bubbleBase: 1.8, // Seconds on screen, plus a bit per character
         bubblePerChar: 0.045
+    },
+
+    // Vintage HUD
+    hud:
+    {
+        segments: 5 // Chunky LCD blocks or hearts per stat
     }
 }

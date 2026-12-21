@@ -1,12 +1,10 @@
-@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Press+Start+2P&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=Press+Start+2P&display=swap');
 
 :root {
     /* Mirrors Config.palette.swatch; --ink stays darker for readable text */
     --ink: #2b2440;
-    --muted: rgba(43, 36, 64, 0.62);
-    --card: rgba(255, 252, 248, 0.86);
-    --card-border: rgba(43, 36, 64, 0.08);
-    --shadow: 0 14px 40px rgba(60, 40, 80, 0.14);
+    --muted: rgba(43, 36, 64, 0.66);
+    --alert: #b3263a; /* Passes AA on the card and the LCD */
     --cream: #fff1c9;
     --sand: #f7dcc0;
     --peach: #ffc98f;
@@ -18,14 +16,47 @@
     --mint-deep: #8fd4a5;
     --sky: #9fc4ff;
     --sky-horizon: #ffe6d6;
-    --pixel: 'Press Start 2P', monospace;
+
+    /* Device surfaces */
+    --card: rgba(255, 252, 248, 0.9);
+    --line: rgba(43, 36, 64, 0.14);
+    --lcd: color-mix(in srgb, var(--mint) 30%, var(--cream));
+    --unlit: rgba(43, 36, 64, 0.12);
+    --shell: var(--lilac);
+    --key: var(--pink);
+    --key-edge: #e07d98;
+    --shadow: 0 4px 0 rgba(43, 36, 64, 0.1), 0 12px 32px rgba(60, 40, 80, 0.12);
+
+    /* Two faces: pixel for labels, sans for anything you read */
+    --pixel: 'Press Start 2P', ui-monospace, monospace;
+    --sans: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+
+    /* Type scale (the pixel face runs wide, so its labels sit at 10 and 12) */
+    --fs-10: 0.625rem;
+    --fs-12: 0.75rem;
+    --fs-14: 0.875rem;
+    --fs-16: 1rem;
+    --fs-20: 1.25rem;
+    --fs-32: 2rem;
+
+    /* 8px grid, with a half step for tight spots */
+    --s-half: 4px;
+    --s1: 8px;
+    --s2: 16px;
+    --s3: 24px;
+    --s4: 32px;
+    --tap: 44px;
+    --radius: 16px;
+    --edge: 16px;
+
     --safe-top: env(safe-area-inset-top, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
     --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-left: env(safe-area-inset-left, 0px);
 }
 
 * {
     box-sizing: border-box;
-    font-family: 'Space Grotesk', system-ui, -apple-system, sans-serif;
 }
 
 html,
@@ -33,6 +64,8 @@ body {
     margin: 0;
     height: 100%;
     overflow: hidden;
+    font-family: var(--sans);
+    font-size: var(--fs-16);
     color: var(--ink);
     background: var(--sky-horizon);
     -webkit-tap-highlight-color: transparent;
@@ -42,6 +75,13 @@ button {
     font: inherit;
     color: inherit;
     cursor: pointer;
+}
+
+/* Pixel icons stay on their grid instead of being smoothed */
+.pixel {
+    display: block;
+    fill: currentColor;
+    shape-rendering: crispEdges;
 }
 
 .webgl {
@@ -54,6 +94,25 @@ button {
     touch-action: none;
 }
 
+/* Device shell: an egg-shaped tint that rises from the corners, and a thin rounded bezel.
+   The 3D scene itself stays untouched underneath */
+.shell {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    overflow: hidden;
+    background: radial-gradient(ellipse 74% 96% at 50% 58%, transparent 78%, color-mix(in srgb, var(--shell) 55%, transparent) 100%);
+}
+
+.shell::before {
+    content: '';
+    position: absolute;
+    inset: var(--s1);
+    border-radius: var(--s3);
+    box-shadow: inset 0 0 0 2px rgba(43, 36, 64, 0.16), 0 0 0 var(--s4) var(--shell);
+}
+
 /* Loading screen */
 .loader {
     position: fixed;
@@ -63,7 +122,7 @@ button {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 1.2rem;
+    gap: var(--s2);
     background: linear-gradient(160deg, #ffe6d6 0%, #f2e6ff 100%);
     transition: opacity 0.8s ease, visibility 0.8s;
 }
@@ -76,18 +135,20 @@ button {
 .loader__title {
     margin: 0;
     font-family: var(--pixel);
-    font-size: 0.9rem;
-    letter-spacing: 0.2em;
+    font-size: var(--fs-16);
+    letter-spacing: 0.1em;
     text-transform: uppercase;
-    color: #e98a9f;
+    color: var(--plum);
 }
 
+/* The loading bar is an LCD row too */
 .loader__bar {
     width: min(240px, 60vw);
-    height: 12px;
-    border-radius: 999px;
-    background: rgba(43, 36, 64, 0.08);
-    overflow: hidden;
+    height: var(--s2);
+    padding: var(--s-half);
+    border: 2px solid var(--plum);
+    border-radius: var(--s-half);
+    background: var(--lcd);
 }
 
 .loader__fill {
@@ -95,15 +156,15 @@ button {
     width: 100%;
     transform-origin: left center;
     transform: scaleX(0);
-    background: linear-gradient(90deg, var(--mint), var(--lilac));
-    transition: transform 0.3s ease;
+    background: var(--plum);
+    transition: transform 0.3s steps(8);
 }
 
 .loader__label {
     margin: 0;
     font-family: var(--pixel);
-    font-size: 0.55rem;
-    letter-spacing: 0.14em;
+    font-size: var(--fs-10);
+    letter-spacing: 0.1em;
     text-transform: uppercase;
     color: var(--muted);
 }
@@ -119,38 +180,51 @@ button {
 .panel {
     pointer-events: auto;
     background: var(--card);
-    border: 1px solid var(--card-border);
-    border-radius: 22px;
+    border: 2px solid var(--line);
+    border-radius: var(--radius);
     box-shadow: var(--shadow);
     backdrop-filter: blur(10px);
     -webkit-backdrop-filter: blur(10px);
 }
 
-/* Stats */
-.stats {
+/* Top row: stats left, strip centred, buttons right. The strip, toast and round HUD share one cell
+   because only one of them is ever on screen */
+.top {
     position: absolute;
-    top: calc(1rem + var(--safe-top));
-    left: 1rem;
-    width: min(260px, calc(100vw - 7rem));
-    padding: 0.9rem 1rem 1rem;
+    top: calc(var(--edge) + var(--safe-top));
+    left: calc(var(--edge) + var(--safe-left));
+    right: calc(var(--edge) + var(--safe-right));
     display: grid;
-    gap: 0.55rem;
+    grid-template-columns: 1fr auto 1fr;
+    grid-template-areas: 'stats strip corner';
+    align-items: start;
+    gap: var(--s1);
+}
+
+/* Stats card */
+.stats {
+    grid-area: stats;
+    justify-self: start;
+    width: 256px;
+    padding: var(--s2);
+    display: grid;
+    gap: var(--s1);
 }
 
 .stats__head {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 0.5rem;
-    margin-bottom: 0.15rem;
+    gap: var(--s1);
 }
 
 .brand,
 .stage {
     font-family: var(--pixel);
-    font-size: 0.5rem;
-    letter-spacing: 0.12em;
+    font-size: var(--fs-10);
+    letter-spacing: 0.06em;
     text-transform: uppercase;
+    white-space: nowrap;
 }
 
 .brand {
@@ -158,46 +232,83 @@ button {
 }
 
 .stage {
-    padding: 0.35rem 0.6rem;
-    border-radius: 999px;
-    background: rgba(201, 181, 255, 0.35);
-    color: #6c56b8;
+    padding: var(--s-half) var(--s1);
+    border-radius: var(--s-half);
+    background: var(--plum);
+    color: var(--cream);
+}
+
+/* The screen: a pale LCD with a sunken edge */
+.lcd {
+    display: grid;
+    gap: var(--s-half);
+    padding: var(--s1);
+    border-radius: var(--s1);
+    background: var(--lcd);
+    box-shadow: inset 0 2px 0 rgba(43, 36, 64, 0.12), inset 0 0 0 2px rgba(43, 36, 64, 0.08);
 }
 
 .stat {
     display: grid;
-    grid-template-columns: 1.1rem 3.6rem 1fr;
+    grid-template-columns: 16px minmax(0, 1fr) 12px auto;
     align-items: center;
-    gap: 0.5rem;
-    font-size: 0.72rem;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    color: var(--muted);
+    column-gap: var(--s1);
+    min-height: var(--s3);
+    font-family: var(--pixel);
+    font-size: var(--fs-12);
+    color: var(--plum);
+}
+
+.stat__label {
+    overflow: hidden;
+    white-space: nowrap;
+    text-transform: uppercase;
 }
 
 .stat__icon {
-    width: 1.1rem;
-    height: 1.1rem;
-    fill: var(--stat-color);
+    width: 16px;
+    height: 16px;
+    transform-origin: 50% 80%;
+}
+
+/* Hidden until low, but always holding its column so nothing jumps */
+.stat__alert {
+    visibility: hidden;
+    color: var(--alert);
 }
 
 .stat__meter {
-    height: 12px;
-    border-radius: 999px;
-    background: rgba(43, 36, 64, 0.1);
-    /* The outline keeps an empty meter visible as a slot, not a missing bar */
-    box-shadow: inset 0 0 0 1.5px rgba(43, 36, 64, 0.2);
-    overflow: hidden;
+    display: flex;
+    align-items: center;
+    gap: var(--s-half);
 }
 
-.stat__fill {
-    height: 100%;
-    width: 100%;
-    border-radius: inherit;
-    transform-origin: left center;
-    transform: scaleX(1);
+/* One segment: unlit is a faint ghost, lit takes the stat's colour with a darker lower edge */
+.segment {
+    display: block;
+    width: 12px;
+    height: 16px;
+    border-radius: 2px;
+    background: var(--unlit);
+}
+
+.segment.is-lit {
     background: var(--stat-color);
-    transition: transform 0.4s ease, background 0.4s ease;
+    box-shadow: inset 0 -4px 0 rgba(43, 36, 64, 0.2), inset 0 0 0 2px rgba(43, 36, 64, 0.18);
+}
+
+.segment.segment--heart {
+    height: 11px;
+    border-radius: 0;
+    background: none;
+    fill: var(--unlit);
+}
+
+.segment.segment--heart.is-lit {
+    background: none;
+    box-shadow: none;
+    fill: var(--stat-color);
+    filter: drop-shadow(0 2px 0 rgba(43, 36, 64, 0.28));
 }
 
 .stat[data-stat="fuel"] { --stat-color: var(--peach); }
@@ -205,17 +316,25 @@ button {
 .stat[data-stat="shine"] { --stat-color: var(--aqua); }
 .stat[data-stat="charge"] { --stat-color: var(--mint-deep); }
 
-/* Low keeps the stat's own colour; the label turns a dark red that passes AA on the card */
+/* Low keeps the stat's own colour; the label and "!" turn a dark red that passes AA */
 .stat.is-low {
-    color: #b3263a;
+    color: var(--alert);
 }
 
-.stat.is-low .stat__label::after {
-    content: ' !';
+.stat.is-low .stat__alert {
+    visibility: visible;
 }
 
-.stat.is-low .stat__meter {
-    box-shadow: inset 0 0 0 1.5px rgba(179, 38, 58, 0.55);
+.stat.is-low .stat__icon {
+    animation: wiggle 1.1s steps(4) infinite;
+}
+
+.stat.is-low .segment.is-lit {
+    animation: blink 1.1s steps(1) infinite;
+}
+
+.stat.is-up .stat__icon {
+    animation: pop-up 0.45s steps(3);
 }
 
 /* Powered down: the panel goes quiet and grey instead of four alarms */
@@ -225,72 +344,102 @@ button {
     opacity: 0.6;
 }
 
-.hud.is-dead .stat .stat__label::after {
-    content: none;
+.hud.is-dead .stat .stat__alert {
+    visibility: hidden;
 }
 
 .hud.is-dead .stat .stat__icon,
-.hud.is-dead .stat .stat__fill {
+.hud.is-dead .stat .segment {
     animation: none;
 }
 
-/* Low: the icon wiggles and the meter breathes, asking for help */
-.stat.is-low .stat__icon {
-    animation: wiggle 1.1s ease-in-out infinite;
-}
-
-.stat.is-low .stat__fill {
-    animation: pulse 1.1s ease-in-out infinite;
-}
-
-.stat.is-up .stat__icon {
-    animation: pop-up 0.45s cubic-bezier(0.3, 1.8, 0.5, 1);
-}
-
-.stat__icon {
-    transform-origin: 50% 80%;
-}
-
 @keyframes wiggle {
-    0%, 60%, 100% { transform: rotate(0deg); }
-    10% { transform: rotate(-16deg) scale(1.15); }
-    25% { transform: rotate(14deg) scale(1.15); }
-    40% { transform: rotate(-8deg); }
+    0%, 100% { transform: rotate(0deg); }
+    25% { transform: rotate(-12deg) scale(1.15); }
+    50% { transform: rotate(12deg) scale(1.15); }
 }
 
-@keyframes pulse {
-    50% { opacity: 0.55; }
+@keyframes blink {
+    50% { opacity: 0.35; }
 }
 
 @keyframes pop-up {
-    50% { transform: scale(1.5) rotate(-8deg); }
+    50% { transform: scale(1.5); }
 }
 
-/* Corner: log and source link */
-.corner {
-    position: absolute;
-    top: calc(1rem + var(--safe-top));
-    right: 1rem;
+/* Status strip */
+.status {
+    grid-area: strip;
+    justify-self: center;
     display: flex;
-    align-items: flex-start;
-    gap: 0.5rem;
+    gap: var(--s-half);
+    padding: var(--s-half);
+    background: var(--lcd);
 }
 
-.icon-link {
+.status__item {
     display: grid;
     place-items: center;
-    width: 44px;
-    height: 44px;
+    width: var(--s4);
+    height: var(--s4);
+    color: var(--unlit);
+    transition: color 0.2s steps(2);
+}
+
+.status__item svg {
+    width: var(--s2);
+    height: var(--s2);
+}
+
+.status__item.is-on {
+    color: var(--plum);
+}
+
+.status__item--sick.is-on {
+    color: var(--alert);
+    animation: blink 1.1s steps(1) infinite;
+}
+
+/* No pet yet or a round in progress: the strip steps aside for the toast or the round HUD */
+.hud.is-unhatched .status,
+.hud.is-minigame .status {
+    display: none;
+}
+
+.hud.is-dead .status__item.is-on {
     color: var(--muted);
-    border-radius: 14px;
+    animation: none;
 }
 
-.icon-link:hover {
-    color: var(--ink);
+/* Corner: three equal square buttons */
+.corner {
+    grid-area: corner;
+    justify-self: end;
+    position: relative;
+    display: flex;
+    gap: var(--s1);
 }
 
-button.icon-link {
+.icon-button {
+    display: grid;
+    place-items: center;
+    width: var(--tap);
+    height: var(--tap);
     padding: 0;
+    border-radius: 12px;
+    color: var(--plum);
+    cursor: pointer;
+}
+
+.icon-button svg {
+    width: var(--s2);
+    height: var(--s2);
+    fill: currentColor;
+}
+
+.icon-button:hover {
+    color: var(--ink);
+    background: #fffdf9;
 }
 
 .icon-sound__off,
@@ -302,67 +451,69 @@ button.icon-link {
     display: inline;
 }
 
-.log-panel {
-    width: min(270px, 60vw);
-    padding: 0;
-    border-radius: 14px;
-}
-
+/* Log: the summary is a square button with a pixel chevron, the list is a popover */
 .log-panel summary {
-    min-height: 44px;
-    display: flex;
-    align-items: center;
-    padding: 0 0.9rem;
-    cursor: pointer;
-    font-family: var(--pixel);
-    font-size: 0.5rem;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    color: var(--muted);
     list-style: none;
-    gap: 0.7rem;
+    display: flex;
+    gap: var(--s-half);
 }
 
 .log-panel summary::-webkit-details-marker {
     display: none;
 }
 
-.log-panel summary::after {
-    content: '+';
-    margin-left: auto;
+.log-panel summary .chevron {
+    width: 10px;
+    height: 6px;
+    transition: transform 0.2s steps(2);
 }
 
-.log-panel[open] summary::after {
-    content: '–';
+.log-panel[open] summary .chevron {
+    transform: rotate(180deg);
 }
 
-.log-panel:not([open]) {
-    width: auto;
+.log-panel[open] summary {
+    background: #fffdf9;
+}
+
+/* Solid and on top, so it reads as a popover and never as a collision */
+.log {
+    position: absolute;
+    z-index: 3;
+    top: calc(var(--tap) + var(--s1));
+    right: 0;
+    width: min(288px, calc(100vw - 2 * var(--edge)));
+    max-height: 200px;
+    margin: 0;
+    padding: var(--s2);
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: var(--s1);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: #fffdf9;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+.log:empty::before {
+    content: 'Nothing yet';
+    font-size: var(--fs-14);
+    color: var(--muted);
 }
 
 /* Log items never shrink, the list scrolls instead of squashing lines together */
-.log {
-    list-style: none;
-    margin: 0;
-    padding: 0 0.9rem 0.9rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.45rem;
-    max-height: 160px;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-}
-
 .log li {
     flex-shrink: 0;
-    font-size: 0.75rem;
-    line-height: 1.35;
-    color: var(--ink);
+    font-size: var(--fs-14);
+    line-height: 1.4;
 }
 
 .log time {
     display: block;
-    font-size: 0.62rem;
+    font-family: var(--pixel);
+    font-size: var(--fs-10);
     color: var(--muted);
 }
 
@@ -372,13 +523,14 @@ button.icon-link {
     top: 0;
     left: 0;
     max-width: min(240px, 70vw);
-    padding: 0.6rem 0.9rem;
-    border-radius: 18px;
+    padding: var(--s1) var(--s2);
+    border: 2px solid var(--plum);
+    border-radius: 12px;
     background: #fffdf9;
-    box-shadow: var(--shadow);
-    font-size: 0.9rem;
+    box-shadow: 0 4px 0 rgba(43, 36, 64, 0.15);
+    font-size: var(--fs-14);
     font-weight: 600;
-    line-height: 1.3;
+    line-height: 1.4;
     text-align: center;
     opacity: 0;
     transform: translate(-50%, -100%) scale(0.6);
@@ -386,16 +538,18 @@ button.icon-link {
     will-change: transform;
 }
 
+/* Pixel tail: a small square tipped on its corner, bordered on the two outer sides */
 .bubble::after {
     content: '';
     position: absolute;
     left: 50%;
-    bottom: -7px;
-    width: 14px;
-    height: 14px;
+    bottom: -8px;
+    width: 12px;
+    height: 12px;
     background: inherit;
+    border-right: 2px solid var(--plum);
+    border-bottom: 2px solid var(--plum);
     transform: translateX(-50%) rotate(45deg);
-    border-radius: 0 0 4px 0;
 }
 
 .bubble.is-visible {
@@ -404,109 +558,129 @@ button.icon-link {
 
 /* Toast for messages when the robot is not out yet */
 .toast {
-    position: absolute;
-    left: 50%;
-    top: calc(1rem + var(--safe-top));
-    max-width: min(360px, 60vw);
-    padding: 0.7rem 1rem;
-    border-radius: 16px;
+    grid-area: strip;
+    justify-self: center;
+    max-width: 240px;
+    padding: var(--s1) var(--s2);
+    border: 2px solid var(--plum);
+    border-radius: 12px;
     background: #fffdf9;
-    box-shadow: var(--shadow);
+    box-shadow: 0 4px 0 rgba(43, 36, 64, 0.15);
+    font-size: var(--fs-14);
     font-weight: 600;
+    line-height: 1.4;
     text-align: center;
+    pointer-events: none;
     opacity: 0;
-    transform: translate(-50%, -10px);
+    transform: translateY(-8px);
     transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.toast:empty {
+    display: none;
 }
 
 .toast.is-visible {
     opacity: 1;
-    transform: translate(-50%, 0);
+    transform: none;
 }
 
-/* Bottom: call to action and dock */
+/* Bottom: call to action above the console */
 .bottom {
     position: absolute;
     left: 50%;
-    bottom: calc(1rem + var(--safe-bottom));
+    bottom: calc(var(--edge) + var(--safe-bottom));
     transform: translateX(-50%);
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 0.75rem;
-    width: min(440px, calc(100vw - 2rem));
+    gap: var(--s1);
+    width: min(440px, calc(100vw - 2 * var(--edge)));
+}
+
+.console {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--s1);
 }
 
 .cta {
     pointer-events: auto;
-    min-height: 52px;
-    padding: 0 1.8rem;
-    border: none;
-    border-radius: 999px;
-    background: linear-gradient(120deg, var(--peach), var(--pink));
-    box-shadow: 0 12px 28px rgba(255, 143, 177, 0.45);
+    min-height: 48px;
+    padding: 0 var(--s3);
+    border: 2px solid var(--plum);
+    border-radius: 12px;
+    background: var(--key);
+    box-shadow: 0 4px 0 var(--plum);
     font-family: var(--pixel);
-    font-size: 0.65rem;
-    letter-spacing: 0.12em;
+    font-size: var(--fs-12);
+    letter-spacing: 0.06em;
     text-transform: uppercase;
-    color: #fff;
-    transition: transform 0.15s ease;
+    color: var(--ink);
+    transition: transform 0.1s ease, box-shadow 0.1s ease;
 }
 
 .cta:hover {
-    transform: translateY(-2px);
+    background: color-mix(in srgb, var(--key) 80%, #fff);
 }
 
 .cta:active {
-    transform: scale(0.96);
+    transform: translateY(4px);
+    box-shadow: 0 0 0 var(--plum);
 }
 
 .cta[hidden] {
     display: none;
 }
 
+.cta--soft {
+    background: var(--lcd);
+}
+
+/* Dock: the four care actions */
 .dock {
     width: 100%;
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    gap: 0.4rem;
-    padding: 0.45rem;
-    border-radius: 26px;
+    gap: var(--s-half);
+    padding: var(--s-half);
+}
+
+.dock[hidden] {
+    display: none;
 }
 
 .dock__button {
     position: relative;
-    min-height: 64px;
+    min-height: 56px;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 0.25rem;
+    gap: var(--s1);
     border: none;
-    border-radius: 20px;
+    border-radius: 12px;
     background: transparent;
-    font-size: 0.75rem;
-    font-weight: 700;
-    letter-spacing: 0.03em;
-    transition: background 0.2s ease, transform 0.15s ease, opacity 0.2s ease;
+    font-family: var(--pixel);
+    font-size: var(--fs-10);
+    text-transform: uppercase;
+    color: var(--plum);
+    transition: background 0.2s ease, opacity 0.2s ease;
 }
 
 .dock__button svg {
-    width: 26px;
-    height: 26px;
-    fill: #8f7ad6;
-}
-
-.dock__button svg .accent {
-    fill: var(--peach);
+    width: var(--s3);
+    height: var(--s3);
 }
 
 .dock__button:hover:not(:disabled) {
-    background: rgba(201, 181, 255, 0.22);
+    background: color-mix(in srgb, var(--lilac) 40%, transparent);
 }
 
 .dock__button:active:not(:disabled) {
-    transform: scale(0.94);
+    transform: translateY(2px);
 }
 
 .dock__button:disabled {
@@ -515,31 +689,83 @@ button.icon-link {
 }
 
 .dock__button.is-active {
-    background: rgba(159, 196, 255, 0.35);
+    background: color-mix(in srgb, var(--sky) 40%, transparent);
+}
+
+/* The A/B cursor: an LCD-lit cell with a pixel arrow */
+.dock.has-cursor .dock__button.is-selected {
+    background: var(--lcd);
+    box-shadow: inset 0 0 0 2px var(--plum);
+}
+
+.dock.has-cursor .dock__button.is-selected::before {
+    content: '';
+    position: absolute;
+    left: var(--s1);
+    top: var(--s1);
+    width: 6px;
+    height: 10px;
+    background: var(--plum);
+    clip-path: polygon(0 0, 33% 0, 33% 20%, 66% 20%, 66% 40%, 100% 40%, 100% 60%, 66% 60%, 66% 80%, 33% 80%, 33% 100%, 0 100%);
 }
 
 .dock__button kbd {
     position: absolute;
-    top: 6px;
-    right: 9px;
+    top: var(--s-half);
+    right: var(--s1);
     font-family: var(--pixel);
-    font-size: 0.42rem;
+    font-size: var(--fs-10);
     color: var(--muted);
+}
+
+/* A, B and C: chunky round keys in a slight smile, like the toy */
+.keys {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--s3);
+    padding-bottom: var(--s1);
+}
+
+.key {
+    pointer-events: auto;
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    border: 2px solid var(--plum);
+    border-radius: 50%;
+    background: var(--key);
+    box-shadow: inset 0 -4px 0 var(--key-edge), 0 4px 0 var(--plum);
+    font-family: var(--pixel);
+    font-size: var(--fs-12);
+    color: var(--plum);
+    transition: transform 0.08s ease, box-shadow 0.08s ease;
+}
+
+.key[data-key="b"] {
+    margin-top: var(--s1);
+}
+
+.key:hover {
+    background: color-mix(in srgb, var(--key) 80%, #fff);
+}
+
+.key:active {
+    transform: translateY(4px);
+    box-shadow: inset 0 -2px 0 var(--key-edge), 0 0 0 var(--plum);
 }
 
 /* Bolt Catch */
 .mini-hud {
-    position: absolute;
-    left: 50%;
-    top: calc(1rem + var(--safe-top));
-    transform: translateX(-50%);
+    grid-area: strip;
+    justify-self: center;
     display: grid;
     grid-template-columns: auto auto auto;
     align-items: center;
-    gap: 0.4rem 1rem;
-    padding: 0.6rem 1.1rem 0.7rem;
+    gap: var(--s1) var(--s2);
+    padding: var(--s1) var(--s2);
     font-family: var(--pixel);
-    font-size: 0.7rem;
+    font-size: var(--fs-12);
+    color: var(--plum);
 }
 
 .mini-hud[hidden],
@@ -550,21 +776,20 @@ button.icon-link {
 .mini-hud__score {
     display: flex;
     align-items: center;
-    gap: 0.4rem;
+    gap: var(--s1);
 }
 
 .mini-hud__score svg {
-    width: 1rem;
-    height: 1rem;
-    fill: var(--peach);
+    width: var(--s2);
+    height: var(--s2);
 }
 
 .mini-hud__combo {
-    color: #e98a9f;
+    color: var(--alert);
 }
 
 .mini-hud__combo.is-bumped {
-    animation: bump 0.3s ease;
+    animation: bump 0.3s steps(3);
 }
 
 .mini-hud__time {
@@ -574,17 +799,18 @@ button.icon-link {
 
 .mini-hud__bar {
     grid-column: 1 / -1;
-    height: 6px;
-    border-radius: 999px;
-    background: rgba(43, 36, 64, 0.08);
-    overflow: hidden;
+    height: var(--s1);
+    padding: 2px;
+    border-radius: 2px;
+    background: var(--lcd);
+    box-shadow: inset 0 0 0 2px rgba(43, 36, 64, 0.12);
 }
 
 .mini-hud__fill {
     display: block;
     height: 100%;
     transform-origin: left center;
-    background: linear-gradient(90deg, var(--mint), var(--sky));
+    background: var(--plum);
 }
 
 .countdown {
@@ -593,9 +819,9 @@ button.icon-link {
     top: 38%;
     transform: translate(-50%, -50%);
     font-family: var(--pixel);
-    font-size: clamp(2.2rem, 9vw, 4rem);
+    font-size: clamp(2rem, 9vw, 4rem);
     color: #fff;
-    text-shadow: 0 4px 0 #e98a9f, 0 10px 24px rgba(60, 40, 80, 0.25);
+    text-shadow: 0 4px 0 var(--plum), 0 12px 24px rgba(60, 40, 80, 0.25);
     opacity: 0;
     pointer-events: none;
 }
@@ -610,11 +836,11 @@ button.icon-link {
     left: 50%;
     top: 50%;
     transform: translate(-50%, -50%);
-    width: min(320px, calc(100vw - 2rem));
-    padding: 1.3rem 1.3rem 1.2rem;
+    width: min(320px, calc(100vw - 2 * var(--edge)));
+    padding: var(--s3) var(--s2);
     display: grid;
     justify-items: center;
-    gap: 0.45rem;
+    gap: var(--s1);
     text-align: center;
     animation: card-in 0.35s cubic-bezier(0.3, 1.5, 0.6, 1);
 }
@@ -625,20 +851,20 @@ button.icon-link {
 
 .mini-end__title {
     font-family: var(--pixel);
-    font-size: 0.6rem;
-    letter-spacing: 0.14em;
+    font-size: var(--fs-12);
+    letter-spacing: 0.06em;
     text-transform: uppercase;
     color: var(--muted);
 }
 
 .mini-end__badge {
-    padding: 0.3rem 0.7rem;
-    border-radius: 999px;
-    background: var(--peach);
+    padding: var(--s-half) var(--s1);
+    border-radius: var(--s-half);
+    background: var(--plum);
     font-family: var(--pixel);
-    font-size: 0.5rem;
-    letter-spacing: 0.1em;
+    font-size: var(--fs-10);
     text-transform: uppercase;
+    color: var(--cream);
 }
 
 .mini-end__badge[hidden] {
@@ -647,8 +873,8 @@ button.icon-link {
 
 .mini-end__score {
     font-family: var(--pixel);
-    font-size: 2rem;
-    color: #e98a9f;
+    font-size: var(--fs-32);
+    color: var(--plum);
 }
 
 .mini-end__best {
@@ -658,34 +884,25 @@ button.icon-link {
 
 .mini-end__stats {
     list-style: none;
-    margin: 0.2rem 0 0.4rem;
+    margin: 0 0 var(--s1);
     padding: 0;
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
-    gap: 0.35rem 0.8rem;
-    font-size: 0.8rem;
+    gap: var(--s1) var(--s2);
+    font-size: var(--fs-14);
     font-weight: 600;
 }
 
 .mini-end__buttons {
     display: flex;
-    gap: 0.6rem;
+    gap: var(--s1);
+    padding-bottom: var(--s-half);
 }
 
 .mini-end .cta {
-    padding: 0 1.2rem;
+    padding: 0 var(--s2);
     white-space: nowrap;
-}
-
-.dock[hidden] {
-    display: none;
-}
-
-.cta--soft {
-    background: rgba(201, 181, 255, 0.35);
-    box-shadow: none;
-    color: #6c56b8;
 }
 
 @keyframes countdown-pop {
@@ -707,39 +924,58 @@ button.icon-link {
 button:focus-visible,
 a:focus-visible,
 summary:focus-visible {
-    outline: 2px dashed #8f7ad6;
-    outline-offset: 3px;
+    outline: 2px dashed var(--plum);
+    outline-offset: 2px;
 }
 
 .lil-gui.root {
     z-index: 20;
 }
 
-/* Small screens */
-@media (max-width: 520px) {
-    .stats {
-        top: calc(0.6rem + var(--safe-top));
-        left: 0.6rem;
-        padding: 0.7rem 0.8rem 0.8rem;
-        gap: 0.4rem;
-    }
-
-    .corner {
-        top: calc(0.6rem + var(--safe-top));
-        right: 0.6rem;
-        flex-direction: column-reverse;
-        align-items: flex-end;
-    }
-
+/* Touch screens have no keyboard to hint at */
+@media (hover: none) {
     .dock__button kbd {
         display: none;
     }
 }
 
-/* Narrow screens: the round's HUD takes the top, the stats step aside */
-@media (max-width: 640px) {
+/* Narrow screens: stats and buttons share the top row, the strip or toast tucks under the stats,
+   and the corner buttons stack so the log popover opens beside them */
+@media (max-width: 800px) {
+    .top {
+        grid-template-columns: 1fr auto;
+        grid-template-areas:
+            'stats corner'
+            'strip corner';
+    }
+
+    .stats {
+        width: min(256px, calc(100vw - 2 * var(--edge) - var(--tap) - var(--s1)));
+    }
+
+    .status,
+    .toast {
+        justify-self: start;
+    }
+
+    .corner {
+        flex-direction: column;
+    }
+
+    .log {
+        top: 0;
+        right: calc(var(--tap) + var(--s1));
+        width: min(288px, calc(100vw - 2 * var(--edge) - var(--tap) - var(--s1)));
+    }
+
+    /* The round's HUD takes the stats' place */
     .hud.is-minigame .stats {
         display: none;
+    }
+
+    .mini-hud {
+        grid-area: stats;
+        justify-self: start;
     }
 }
 
@@ -750,62 +986,72 @@ summary:focus-visible {
     }
 }
 
-/* Short screens, like phones in landscape: tighter panels */
+/* Short screens, like phones in landscape: tighter card, and the keys sit beside the dock */
 @media (max-height: 480px) {
+    :root {
+        --edge: 12px;
+    }
+
     .stats {
-        top: calc(0.5rem + var(--safe-top));
-        left: 0.5rem;
-        padding: 0.55rem 0.75rem 0.65rem;
-        gap: 0.3rem;
-        width: 220px;
+        padding: var(--s1) var(--s2);
     }
 
-    .stat__meter {
-        height: 9px;
+    .lcd {
+        gap: 2px;
+        padding: var(--s-half) var(--s1);
     }
 
-    .corner {
-        top: calc(0.5rem + var(--safe-top));
-        right: 0.5rem;
+    .stat {
+        min-height: 20px;
     }
 
     .bottom {
-        bottom: calc(0.5rem + var(--safe-bottom));
-        gap: 0.5rem;
+        width: min(600px, calc(100vw - 2 * var(--edge)));
     }
 
-    .dock {
-        padding: 0.3rem;
+    .console {
+        flex-direction: row;
+        gap: var(--s2);
     }
 
     .dock__button {
-        min-height: 48px;
+        min-height: var(--tap);
         flex-direction: row;
-        gap: 0.4rem;
     }
 
     .dock__button svg {
-        width: 22px;
-        height: 22px;
+        width: var(--s2);
+        height: var(--s2);
     }
 
-    .mini-hud {
-        top: calc(0.5rem + var(--safe-top));
+    .keys {
+        gap: var(--s1);
+        padding-bottom: 0;
+    }
+
+    .key {
+        width: var(--tap);
+        height: var(--tap);
+    }
+
+    .key[data-key="b"] {
+        margin-top: var(--s-half);
     }
 
     .mini-end {
-        gap: 0.3rem;
-        padding: 0.9rem 1.1rem;
+        gap: var(--s-half);
+        padding: var(--s2);
     }
 
     .mini-end__score {
-        font-size: 1.5rem;
+        font-size: var(--fs-20);
     }
 }
 
 @media (prefers-reduced-motion: reduce) {
     .stat.is-low .stat__icon,
-    .stat.is-low .stat__fill,
+    .stat.is-low .segment,
+    .status__item--sick.is-on,
     .countdown.is-visible {
         animation: none;
     }

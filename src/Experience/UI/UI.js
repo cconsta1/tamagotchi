@@ -4,6 +4,8 @@ import EventEmitter from '../Utils/EventEmitter.js'
 
 const KEYS = { Digit1: 'feed', Digit2: 'play', Digit3: 'clean', Digit4: 'sleep', Numpad1: 'feed', Numpad2: 'play', Numpad3: 'clean', Numpad4: 'sleep', KeyM: 'mute', Escape: 'quit' }
 const STEER_KEYS = { ArrowLeft: - 1, KeyA: - 1, ArrowRight: 1, KeyD: 1 }
+const SVG_NS = 'http://www.w3.org/2000/svg'
+const PIXEL_HEART = 'M1 0h2v1h1V0h2v1h1v2h-1v1h-1v1h-1v1H3V5H2V4H1V3H0V1h1z'
 
 // Owns all the DOM: loader, HUD, speech bubble, toast, log
 // Talks to the game only through events: 'action' out, game events in
@@ -29,10 +31,14 @@ export default class UI extends EventEmitter
         this.steer = { left: false, right: false, axis: 0 }
         this.mini = { score: - 1, multiplier: - 1, timeLeft: - 1 }
         this.statValues = {}
+        this.cursor = { index: 0, visible: false }
 
         this.setElements()
+        this.setStats()
+        this.setStatus()
         this.setLoader()
         this.setButtons()
+        this.setKeys()
         this.setKeyboard()
 
         // Game events once the world exists
@@ -76,19 +82,67 @@ export default class UI extends EventEmitter
             playAgainButton: find('playAgainButton'),
             log: find('eventLog'),
             actionButtons: [...document.querySelectorAll('[data-action]')],
-            dockButtons: [...document.querySelectorAll('.dock [data-action]')]
+            dockButtons: [...document.querySelectorAll('.dock [data-action]')],
+            keys: [...document.querySelectorAll('[data-key]')]
         }
+    }
 
-        // One meter per stat
+    // One LCD meter per stat: a row of chunky blocks, or pixel hearts for Joy
+    setStats()
+    {
+        const count = this.config.hud.segments
         this.stats = {}
+
         for(const element of document.querySelectorAll('[data-stat]'))
         {
-            this.stats[element.dataset.stat] = {
-                element,
-                meter: element.querySelector('.stat__meter'),
-                fill: element.querySelector('.stat__fill')
+            const meter = element.querySelector('.stat__meter')
+            const segments = []
+            for(let i = 0; i < count; i++)
+            {
+                const segment = element.dataset.segment === 'heart' ? this.createHeart() : document.createElement('i')
+                segment.classList.add('segment', 'is-lit')
+                meter.append(segment)
+                segments.push(segment)
             }
+
+            this.stats[element.dataset.stat] = { element, meter, segments, lit: count }
         }
+    }
+
+    createHeart()
+    {
+        const svg = document.createElementNS(SVG_NS, 'svg')
+        svg.setAttribute('viewBox', '0 0 7 6')
+        svg.setAttribute('aria-hidden', 'true')
+        svg.classList.add('pixel', 'segment--heart')
+
+        const path = document.createElementNS(SVG_NS, 'path')
+        path.setAttribute('d', PIXEL_HEART)
+        svg.append(path)
+        return svg
+    }
+
+    // The status strip: unlit icons that light up, like the original toy's top row
+    setStatus()
+    {
+        this.status = {}
+        for(const element of document.querySelectorAll('[data-status]'))
+        {
+            this.status[element.dataset.status] = { element, on: false }
+        }
+    }
+
+    setStatusIcon(name, on)
+    {
+        const item = this.status[name]
+        if(item.on === on)
+        {
+            return
+        }
+
+        item.on = on
+        item.element.classList.toggle('is-on', on)
+        item.element.setAttribute('aria-hidden', String(!on))
     }
 
     // Loading screen
@@ -118,12 +172,102 @@ export default class UI extends EventEmitter
     {
         this.onButtonClick = (event) =>
         {
+            // A tap on the dock moves the A/B cursor there too
+            const index = this.elements.dockButtons.indexOf(event.currentTarget)
+            if(index !== - 1)
+            {
+                this.cursor.index = index
+                this.showCursor(this.cursor.visible)
+            }
+
             this.trigger('action', [event.currentTarget.dataset.action])
         }
 
         for(const button of this.elements.actionButtons)
         {
             button.addEventListener('click', this.onButtonClick)
+        }
+    }
+
+    // A, B and C device keys
+    setKeys()
+    {
+        this.onKeyClick = (event) =>
+        {
+            this.pressKey(event.currentTarget.dataset.key)
+        }
+
+        for(const key of this.elements.keys)
+        {
+            key.addEventListener('click', this.onKeyClick)
+        }
+    }
+
+    // A cycles the dock, B confirms whatever the screen offers, C backs out or mutes
+    pressKey(key)
+    {
+        const state = this.state
+
+        if(key === 'a')
+        {
+            if(state === 'alive')
+            {
+                if(this.cursor.visible)
+                {
+                    this.cursor.index = (this.cursor.index + 1) % this.elements.dockButtons.length
+                }
+                this.showCursor(true)
+            }
+            return
+        }
+
+        if(key === 'b')
+        {
+            if(state === 'egg')
+            {
+                this.trigger('action', ['deploy'])
+            }
+            else if(state === 'dead')
+            {
+                this.trigger('action', ['reboot'])
+            }
+            else if(state === 'minigame' && !this.elements.miniEnd.hidden)
+            {
+                this.trigger('action', ['playAgain'])
+            }
+            else if(state === 'alive' && !this.cursor.visible)
+            {
+                this.showCursor(true)
+            }
+            else if(state === 'alive')
+            {
+                this.trigger('action', [this.elements.dockButtons[this.cursor.index].dataset.action])
+            }
+            return
+        }
+
+        if(state === 'minigame')
+        {
+            this.trigger('action', [this.elements.miniEnd.hidden ? 'quit' : 'playDone'])
+        }
+        else if(this.cursor.visible)
+        {
+            this.showCursor(false)
+        }
+        else
+        {
+            this.trigger('action', ['mute'])
+        }
+    }
+
+    showCursor(visible)
+    {
+        this.cursor.visible = visible
+        this.elements.dock.classList.toggle('has-cursor', visible)
+        const buttons = this.elements.dockButtons
+        for(let i = 0; i < buttons.length; i++)
+        {
+            buttons[i].classList.toggle('is-selected', visible && i === this.cursor.index)
         }
     }
 
@@ -198,7 +342,7 @@ export default class UI extends EventEmitter
 
         this.game.on('statsChange.ui', (stats) =>
         {
-            this.setStats(stats)
+            this.updateStats(stats)
         })
 
         this.game.on('stageChange.ui', (stage) =>
@@ -246,9 +390,15 @@ export default class UI extends EventEmitter
             this.showMiniEnd(result)
         })
 
+        this.game.on('messChange.ui', (count) =>
+        {
+            this.setStatusIcon('mess', count > 0)
+        })
+
         // The game may have restored a save before we listened
         this.setState(this.game.state)
-        this.setStats(this.game.petState.stats)
+        this.updateStats(this.game.petState.stats)
+        this.setStatusIcon('mess', this.game.mess.items.length > 0)
         this.setStage(this.game.petState.getStage().name)
         this.setSleeping(this.game.sleep !== 'awake')
         this.setMessage(this.game.lastMessage)
@@ -268,6 +418,13 @@ export default class UI extends EventEmitter
         this.elements.dock.hidden = state === 'minigame'
         this.elements.hud.classList.toggle('is-minigame', state === 'minigame')
         this.elements.hud.classList.toggle('is-dead', state === 'dead')
+        this.elements.hud.classList.toggle('is-unhatched', state === 'egg' || state === 'hatching')
+
+        // The cursor only means something while the dock works
+        if(state !== 'alive' && this.cursor.visible)
+        {
+            this.showCursor(false)
+        }
 
         if(state === 'egg' || state === 'hatching')
         {
@@ -366,8 +523,10 @@ export default class UI extends EventEmitter
         elements.playAgainButton.focus({ preventScroll: true })
     }
 
-    setStats(stats)
+    updateStats(stats)
     {
+        const count = this.config.hud.segments
+
         for(const name in this.stats)
         {
             const value = Math.round(stats[name])
@@ -375,7 +534,17 @@ export default class UI extends EventEmitter
             const stat = this.stats[name]
             this.statValues[name] = value
 
-            stat.fill.style.transform = `scaleX(${value / 100})`
+            // Any charge left keeps at least one segment lit, so empty really means zero
+            const lit = Math.ceil(value / 100 * count)
+            if(lit !== stat.lit)
+            {
+                stat.lit = lit
+                for(let i = 0; i < count; i++)
+                {
+                    stat.segments[i].classList.toggle('is-lit', i < lit)
+                }
+            }
+
             stat.meter.setAttribute('aria-valuenow', value)
             stat.element.classList.toggle('is-low', value < this.config.stats.low)
 
@@ -387,6 +556,10 @@ export default class UI extends EventEmitter
                 stat.element.classList.add('is-up')
             }
         }
+
+        // Same rules as PetState: hungry under low, sick while Fuel or Charge is empty
+        this.setStatusIcon('hunger', stats.fuel < this.config.stats.low)
+        this.setStatusIcon('sick', stats.fuel <= 0 || stats.charge <= 0)
     }
 
     setStage(stage)
@@ -399,6 +572,7 @@ export default class UI extends EventEmitter
     {
         this.elements.sleepLabel.textContent = sleeping ? 'Wake' : 'Sleep'
         this.elements.sleepButton.classList.toggle('is-active', sleeping)
+        this.setStatusIcon('sleep', sleeping)
     }
 
     setMuted(muted)
@@ -501,6 +675,10 @@ export default class UI extends EventEmitter
         {
             button.removeEventListener('click', this.onButtonClick)
         }
+        for(const key of this.elements.keys)
+        {
+            key.removeEventListener('click', this.onKeyClick)
+        }
         window.removeEventListener('keydown', this.onKeyDown)
         window.removeEventListener('keyup', this.onKeyUp)
         window.removeEventListener('blur', this.onBlur)
@@ -522,6 +700,7 @@ export default class UI extends EventEmitter
             this.game.off('miniGameCountdown.ui')
             this.game.off('miniGameHud.ui')
             this.game.off('miniGameEnd.ui')
+            this.game.off('messChange.ui')
         }
     }
 }
