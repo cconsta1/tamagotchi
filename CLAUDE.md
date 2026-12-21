@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-A three.js virtual pet: a robot that hatches from a gift box, with a care loop and a Bolt Catch mini-game. It follows Bruno Simon's "Code structuring for bigger projects" architecture. See `readme.md` for gameplay and the file layout.
+A three.js virtual pet: a robot that hatches from a procedural capsule egg, with a care loop and a Bolt Catch mini-game. It follows Bruno Simon's "Code structuring for bigger projects" architecture. See `readme.md` for gameplay and the file layout.
 
 ## Commands
 
@@ -54,4 +54,4 @@ A three.js virtual pet: a robot that hatches from a gift box, with a care loop a
   - `npm test` passes.
   - The dev server shows zero console errors or warnings.
 - Never add `Co-Authored-By` trailers to commits.
-- Credits go in `readme.md`. The gift box model is CC BY 4.0 and needs attribution.
+- Credits go in `readme.md`.
