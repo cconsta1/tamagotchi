@@ -8,6 +8,7 @@ export default class Island
         this.experience = new Experience()
         this.scene = this.experience.scene
         this.environment = this.experience.world.environment
+        this.outline = this.experience.world.outline
         this.palette = this.experience.config.palette.island
 
         // Setup
@@ -90,6 +91,7 @@ export default class Island
             rock.rotation.set(placement.angle, placement.angle * 2, 0)
             rock.castShadow = true
             rock.receiveShadow = true
+            this.outline.add(rock)
             this.group.add(rock)
         }
     }
@@ -138,18 +140,21 @@ export default class Island
         this.chargingPad.position.set(4.4, 0, - 3.2)
         this.group.add(this.chargingPad)
 
-        // Pad
+        // Pad, its top kept so the pet can stand on it
+        this.padTop = 0.16
+        this.padRadius = 1.1
         const pad = new THREE.Mesh(
-            new THREE.CylinderGeometry(1.1, 1.25, 0.16, 40),
+            new THREE.CylinderGeometry(this.padRadius, 1.25, this.padTop, 40),
             this.environment.createToonMaterial({ color: this.palette.pad })
         )
-        pad.position.y = 0.08
+        pad.position.y = this.padTop * 0.5
         pad.castShadow = true
         pad.receiveShadow = true
+        this.outline.add(pad)
         this.chargingPad.add(pad)
 
         // Glowing ring, bright enough to bloom
-        this.padGlowMaterial = new THREE.MeshBasicMaterial({ color: new THREE.Color(this.palette.padGlow).multiplyScalar(2.2) })
+        this.padGlowMaterial = new THREE.MeshBasicMaterial({ color: new THREE.Color(this.palette.padGlow).multiplyScalar(this.experience.config.render.glow) })
         const ring = new THREE.Mesh(new THREE.TorusGeometry(0.82, 0.045, 8, 48), this.padGlowMaterial)
         ring.rotation.x = Math.PI * 0.5
         ring.position.y = 0.17
@@ -169,5 +174,13 @@ export default class Island
         bolt.position.y = 0.17
         bolt.scale.setScalar(1.4)
         this.chargingPad.add(bolt)
+    }
+
+    // Ground height under a point: the grass is at 0, the charging pad stands proud of it
+    getFloorHeight(x, z)
+    {
+        const pad = this.chargingPad.position
+        const inside = Math.hypot(x - pad.x, z - pad.z) < this.padRadius
+        return inside ? this.padTop : 0
     }
 }

@@ -1,68 +1,74 @@
 import * as THREE from 'three'
 import gsap from 'gsap'
 import Experience from '../../Experience.js'
+import EventEmitter from '../../Utils/EventEmitter.js'
 
-// Oil puddles and scrap bits that appear over time and get wiped away
-export default class Mess
+// Spent cells: the empty battery the robot drops after each meal, plus the odd one over time.
+// Each one smokes and twitches until it is wiped away
+export default class Mess extends EventEmitter
 {
     constructor()
     {
+        super()
+
         this.experience = new Experience()
         this.scene = this.experience.scene
         this.config = this.experience.config.mess
+        this.palette = this.experience.config.palette.mess
         this.environment = this.experience.world.environment
+        this.outline = this.experience.world.outline
         this.island = this.experience.world.island
+        this.particles = this.experience.world.particles
 
         // Setup
         this.items = []
+        this.digest = [] // Sim seconds left for each meal still being digested
         this.timer = this.config.spawnInterval
         this.position = new THREE.Vector3()
+        this.origin = new THREE.Vector3()
 
         this.setGeometries()
         this.setMaterials()
     }
 
+    // A dark husk of the battery snack: capsule body, terminal cap and a hazard band
     setGeometries()
     {
         this.geometries = {
-            puddle: new THREE.CircleGeometry(0.5, 20),
-            scrap: new THREE.IcosahedronGeometry(0.22, 0),
-            plate: new THREE.BoxGeometry(0.45, 0.08, 0.3),
-            hitbox: new THREE.CylinderGeometry(0.85, 0.85, 0.6, 10)
+            body: new THREE.CapsuleGeometry(0.2, 0.4, 4, 14),
+            band: new THREE.CylinderGeometry(0.215, 0.215, 0.13, 16),
+            cap: new THREE.CylinderGeometry(0.09, 0.09, 0.1, 12),
+            hitbox: new THREE.CylinderGeometry(0.7, 0.7, 0.6, 10)
         }
-        this.geometries.puddle.rotateX(- Math.PI * 0.5)
     }
 
     setMaterials()
     {
         this.materials = {
-            // Glossy so the environment map gives it an oily sheen
-            oil: new THREE.MeshStandardMaterial({
-                color: '#3f3557',
-                roughness: 0.12,
-                metalness: 0.4,
-                polygonOffset: true,
-                polygonOffsetFactor: - 2
-            }),
-            scrap: this.environment.createToonMaterial({ color: '#b9b0cf' }),
-            rust: this.environment.createToonMaterial({ color: '#d99a7c' }),
+            body: this.environment.createToonMaterial({ color: this.palette.body }),
+            band: this.environment.createToonMaterial({ color: this.palette.band }),
+            cap: this.environment.createToonMaterial({ color: this.palette.cap }),
             hitbox: new THREE.MeshBasicMaterial({ visible: false })
         }
     }
 
-    // A random free spot on the island, away from the pet, the charging pad and other messes
-    findSpot(avoid)
+    // A free spot in an arc around a centre: on the island, clear of the pad and other cells.
+    // The arc is centred on heading and spreads by arc radians to each side
+    findSpot(center, near, far, heading, arc)
     {
         for(let attempt = 0; attempt < this.config.maxAttempts; attempt++)
         {
-            const angle = Math.random() * Math.PI * 2
-            const distance = Math.sqrt(Math.random()) * this.island.walkRadius
-            this.position.set(Math.cos(angle) * distance, 0, Math.sin(angle) * distance)
+            const angle = heading + (Math.random() * 2 - 1) * arc
+            const distance = near + Math.sqrt(Math.random()) * (far - near)
+            this.position.set(center.x + Math.sin(angle) * distance, 0, center.z + Math.cos(angle) * distance)
 
-            const nearPet = this.position.distanceTo(avoid) < this.config.minPetDistance
-            const nearPad = this.position.distanceTo(this.island.chargingPad.position) < 1.8
-            const nearMess = this.items.some((item) => item.group.position.distanceTo(this.position) < this.config.minSpacing)
-            if(!nearPet && !nearPad && !nearMess)
+            let free = this.position.length() < this.island.walkRadius
+                && this.position.distanceTo(this.island.chargingPad.position) > 1.8
+            for(let i = 0; free && i < this.items.length; i++)
+            {
+                free = this.items[i].group.position.distanceTo(this.position) > this.config.minSpacing
+            }
+            if(free)
             {
                 return this.position
             }
@@ -70,69 +76,100 @@ export default class Mess
         return null
     }
 
-    spawn(avoid)
+    // A meal went in, a spent cell comes out a little later
+    queueDigest()
+    {
+        this.digest.push(this.config.digestDelay)
+    }
+
+    // Every cell comes out of the robot: it pops from its hip and lands just behind it,
+    // or anywhere around it if behind is blocked. False when there is no room at all
+    dropFrom(robot)
     {
         if(this.items.length >= this.config.max)
         {
-            return
+            return true
         }
 
-        const spot = this.findSpot(avoid)
-        if(spot)
+        const position = robot.position
+        const behind = robot.rotation.y + Math.PI
+        const distance = this.config.dropDistance
+        const spot = this.findSpot(position, distance * 0.8, distance * 1.3, behind, 0.6)
+            ?? this.findSpot(position, distance, distance * 2, behind, Math.PI)
+        if(!spot)
         {
-            this.add(spot, Math.random() < 0.5 ? 'puddle' : 'scrap')
+            return false
         }
+
+        this.origin.set(position.x, position.y + this.config.launchHeight * robot.scale.y, position.z)
+        this.add(spot, this.origin)
+        return true
     }
 
-    add(position, type)
+    add(position, origin)
     {
         const group = new THREE.Group()
         group.position.copy(position)
         group.rotation.y = Math.random() * Math.PI * 2
 
-        // Look
-        if(type === 'puddle')
+        // Lying on its side, nose a little up
+        const pivot = new THREE.Group()
+        pivot.position.y = 0.2
+        pivot.rotation.z = Math.PI * 0.5 - 0.22
+        group.add(pivot)
+
+        const parts = [
+            new THREE.Mesh(this.geometries.body, this.materials.body),
+            new THREE.Mesh(this.geometries.band, this.materials.band),
+            new THREE.Mesh(this.geometries.cap, this.materials.cap)
+        ]
+        parts[1].position.y = 0.04
+        parts[2].position.y = 0.45
+        for(const part of parts)
         {
-            // A few overlapping discs make a blobby puddle
-            for(let i = 0; i < 3; i++)
-            {
-                const disc = new THREE.Mesh(this.geometries.puddle, this.materials.oil)
-                disc.position.set((i - 1) * 0.35, 0.02 + i * 0.002, (i % 2) * 0.2 - 0.1)
-                disc.scale.setScalar(0.7 + Math.random() * 0.5)
-                disc.receiveShadow = true
-                group.add(disc)
-            }
+            part.castShadow = true
+            pivot.add(part)
         }
-        else
-        {
-            for(let i = 0; i < 3; i++)
-            {
-                const piece = new THREE.Mesh(i === 2 ? this.geometries.plate : this.geometries.scrap, i === 1 ? this.materials.rust : this.materials.scrap)
-                piece.position.set((Math.random() - 0.5) * 0.6, 0.12, (Math.random() - 0.5) * 0.6)
-                piece.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3)
-                piece.castShadow = true
-                group.add(piece)
-            }
-        }
+        this.outline.add(pivot)
 
         // Generous invisible hitbox for taps
         const hitbox = new THREE.Mesh(this.geometries.hitbox, this.materials.hitbox)
         hitbox.position.y = 0.3
         group.add(hitbox)
 
-        const item = { group, hitbox, type, wiping: false }
+        // Smoke leaves the cap end, worked out once at rest
+        group.updateMatrixWorld(true)
+        const capPoint = new THREE.Vector3(0, 0.5, 0).applyMatrix4(pivot.matrixWorld)
+
+        const item = { group, pivot, hitbox, capPoint, smoke: 0.6 + Math.random() * this.config.smokeInterval, wobble: 0, frame: 0, wiping: false }
         hitbox.userData.mess = item
         this.items.push(item)
         this.scene.add(group)
 
-        // Pop in
+        // Pop out of the robot, arc up a little, then bounce on the grass
+        const { x, z } = position
         group.scale.setScalar(0.01)
-        gsap.to(group.scale, { x: 1, y: 1, z: 1, duration: 0.5, ease: 'back.out(2.5)' })
+        group.position.copy(origin)
+        gsap.to(group.scale, { x: 1, y: 1, z: 1, duration: 0.3, ease: 'back.out(2)' })
+        gsap.to(group.position, { x, z, duration: 0.6, ease: 'power1.out' })
+        gsap.timeline()
+            .to(group.position, { y: origin.y + this.config.launchLift, duration: 0.16, ease: 'power2.out' })
+            .to(group.position, { y: 0, duration: 0.55, ease: 'bounce.out' })
+
+        this.trigger('drop', [item])
+        this.trigger('change', [this.items.length])
     }
 
-    getHitboxes()
+    // Appends the hitboxes still tappable, without building new arrays
+    collectHitboxes(targets)
     {
-        return this.items.filter((item) => !item.wiping).map((item) => item.hitbox)
+        for(let i = 0; i < this.items.length; i++)
+        {
+            if(!this.items[i].wiping)
+            {
+                targets.push(this.items[i].hitbox)
+            }
+        }
     }
 
     // Squash flat, then vanish
@@ -145,6 +182,8 @@ export default class Mess
         item.wiping = true
 
         gsap.killTweensOf(item.group.scale)
+        gsap.killTweensOf(item.group.position)
+        item.group.position.y = 0
         gsap.timeline({ delay, onComplete: () => this.remove(item) })
             .to(item.group.scale, { x: 1.35, y: 0.25, z: 1.35, duration: 0.12, ease: 'power2.out' })
             .to(item.group.scale, { x: 0, y: 0, z: 0, duration: 0.22, ease: 'back.in(2)' })
@@ -176,6 +215,7 @@ export default class Mess
         {
             this.items.splice(index, 1)
         }
+        this.trigger('change', [this.items.length])
     }
 
     setHovered(item, hovered)
@@ -187,15 +227,18 @@ export default class Mess
         gsap.to(item.group.scale, { x: hovered ? 1.12 : 1, y: hovered ? 0.85 : 1, z: hovered ? 1.12 : 1, duration: 0.2, overwrite: true })
     }
 
-    // Clear instantly, no animation
+    // Clear instantly, no animation, and forget meals still digesting
     clearAll()
     {
         for(const item of this.items)
         {
             gsap.killTweensOf(item.group.scale)
+            gsap.killTweensOf(item.group.position)
             this.scene.remove(item.group)
         }
         this.items.length = 0
+        this.digest.length = 0
+        this.trigger('change', [0])
     }
 
     resetTimer()
@@ -203,13 +246,61 @@ export default class Mess
         this.timer = this.config.spawnInterval
     }
 
-    update(delta, avoid)
+    // Simulation time, only while the pet is out and about
+    tick(delta, robot)
     {
+        // Each digested meal ends in a cell behind the robot (swap-remove, no new arrays)
+        // No room around it: hold the cell and try again shortly
+        for(let i = this.digest.length - 1; i >= 0; i--)
+        {
+            this.digest[i] -= delta
+            if(this.digest[i] <= 0)
+            {
+                if(this.dropFrom(robot))
+                {
+                    this.digest[i] = this.digest[this.digest.length - 1]
+                    this.digest.pop()
+                }
+                else
+                {
+                    this.digest[i] = this.config.retryDelay
+                }
+            }
+        }
+
+        // Plus one now and then, so balance stays as it was
         this.timer -= delta
         if(this.timer <= 0)
         {
-            this.timer = this.config.spawnInterval
-            this.spawn(avoid)
+            this.timer = this.dropFrom(robot) ? this.config.spawnInterval : this.config.retryDelay
+        }
+    }
+
+    // Real time, every frame: two-frame twitch and a wisp of smoke from each cell
+    update(delta)
+    {
+        for(let i = 0; i < this.items.length; i++)
+        {
+            const item = this.items[i]
+            if(item.wiping)
+            {
+                continue
+            }
+
+            item.wobble -= delta
+            if(item.wobble <= 0)
+            {
+                item.wobble = this.config.wobbleInterval
+                item.frame = 1 - item.frame
+                item.pivot.rotation.x = item.frame ? 0.12 : - 0.12
+            }
+
+            item.smoke -= delta
+            if(item.smoke <= 0)
+            {
+                item.smoke = this.config.smokeInterval
+                this.particles.emit('smoke', item.capPoint, 2)
+            }
         }
     }
 

@@ -1,6 +1,5 @@
 import * as THREE from 'three'
 import gsap from 'gsap'
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import Experience from '../Experience.js'
 
 export default class Environment
@@ -9,7 +8,6 @@ export default class Environment
     {
         this.experience = new Experience()
         this.scene = this.experience.scene
-        this.renderer = this.experience.renderer
         this.debug = this.experience.debug
         this.palette = this.experience.config.palette
         this.config = this.experience.config.render
@@ -22,10 +20,9 @@ export default class Environment
 
         this.setToonGradient()
         this.setSky()
-        this.setFog()
         this.setKeyLight()
+        this.setRimLight()
         this.setHemisphereLight()
-        this.setEnvironmentMap()
         this.setDayNight()
     }
 
@@ -51,7 +48,7 @@ export default class Environment
         return new THREE.MeshToonMaterial({ gradientMap: this.toonGradient, ...parameters })
     }
 
-    // Gradient sky on the inside of a big sphere
+    // Three flat sky bands on the inside of a big sphere, edges antialiased by fwidth
     setSky()
     {
         this.sky = {}
@@ -63,7 +60,9 @@ export default class Environment
             {
                 uTopColor: { value: new THREE.Color() },
                 uHorizonColor: { value: new THREE.Color() },
-                uBottomColor: { value: new THREE.Color() }
+                uBottomColor: { value: new THREE.Color() },
+                uTopEdge: { value: this.config.skyBands.top },
+                uBottomEdge: { value: this.config.skyBands.bottom }
             },
             vertexShader: `
                 varying vec3 vDirection;
@@ -78,14 +77,17 @@ export default class Environment
                 uniform vec3 uTopColor;
                 uniform vec3 uHorizonColor;
                 uniform vec3 uBottomColor;
+                uniform float uTopEdge;
+                uniform float uBottomEdge;
 
                 varying vec3 vDirection;
 
                 void main()
                 {
                     float height = vDirection.y;
-                    vec3 color = mix(uHorizonColor, uTopColor, smoothstep(0.0, 0.6, height));
-                    color = mix(color, uBottomColor, smoothstep(0.0, - 0.35, height));
+                    float edge = fwidth(height);
+                    vec3 color = mix(uHorizonColor, uTopColor, smoothstep(uTopEdge - edge, uTopEdge + edge, height));
+                    color = mix(color, uBottomColor, 1.0 - smoothstep(uBottomEdge - edge, uBottomEdge + edge, height));
                     gl_FragColor = vec4(color, 1.0);
 
                     #include <tonemapping_fragment>
@@ -99,27 +101,22 @@ export default class Environment
         this.scene.add(this.sky.mesh)
     }
 
-    // Linear fog in the horizon colour, so the island melts into the sky
-    setFog()
-    {
-        this.scene.fog = new THREE.Fog('#ffffff', this.config.fogNear, this.config.fogFar)
-    }
-
     // Warm key light, the only shadow caster, with a camera hugging the island
     setKeyLight()
     {
         this.keyLight = new THREE.DirectionalLight('#ffffff', this.config.keyIntensity)
         this.keyLight.position.set(- 6, 11, 7)
         this.keyLight.castShadow = true
-        this.keyLight.shadow.mapSize.set(2048, 2048)
-        this.keyLight.shadow.camera.left = - 10
-        this.keyLight.shadow.camera.right = 10
-        this.keyLight.shadow.camera.top = 10
-        this.keyLight.shadow.camera.bottom = - 10
+        const shadow = this.config.shadow
+        this.keyLight.shadow.mapSize.set(shadow.mapSize, shadow.mapSize)
+        this.keyLight.shadow.camera.left = - shadow.extent
+        this.keyLight.shadow.camera.right = shadow.extent
+        this.keyLight.shadow.camera.top = shadow.extent
+        this.keyLight.shadow.camera.bottom = - shadow.extent
         this.keyLight.shadow.camera.near = 2
         this.keyLight.shadow.camera.far = 32
-        this.keyLight.shadow.bias = - 0.0004
-        this.keyLight.shadow.normalBias = 0.04
+        this.keyLight.shadow.bias = shadow.bias
+        this.keyLight.shadow.normalBias = shadow.normalBias
         this.scene.add(this.keyLight)
 
         // Debug
@@ -128,7 +125,17 @@ export default class Environment
             this.debugFolder.add(this.keyLight.position, 'x').min(- 20).max(20).step(0.1).name('keyX')
             this.debugFolder.add(this.keyLight.position, 'y').min(0).max(20).step(0.1).name('keyY')
             this.debugFolder.add(this.keyLight.position, 'z').min(- 20).max(20).step(0.1).name('keyZ')
+            this.debugFolder.add(this.keyLight.shadow, 'bias').min(- 0.003).max(0.003).step(0.0001).name('shadowBias')
+            this.debugFolder.add(this.keyLight.shadow, 'normalBias').min(0).max(0.1).step(0.001).name('shadowNormalBias')
         }
+    }
+
+    // Cool back light from behind the island: dark by day, edges the silhouettes at night
+    setRimLight()
+    {
+        this.rimLight = new THREE.DirectionalLight('#ffffff', 0)
+        this.rimLight.position.set(7, 7, - 10)
+        this.scene.add(this.rimLight)
     }
 
     setHemisphereLight()
@@ -137,32 +144,13 @@ export default class Environment
         this.scene.add(this.hemisphereLight)
     }
 
-    // Soft reflections for the few non-toon materials
-    setEnvironmentMap()
-    {
-        const pmrem = new THREE.PMREMGenerator(this.renderer.instance)
-        const room = new RoomEnvironment()
-        this.environmentMap = pmrem.fromScene(room, 0.04).texture
-        room.dispose()
-        pmrem.dispose()
-
-        this.scene.environment = this.environmentMap
-        this.scene.environmentIntensity = this.config.environmentIntensity
-
-        // Debug
-        if(this.debug.active)
-        {
-            this.debugFolder.add(this.scene, 'environmentIntensity').min(0).max(2).step(0.01)
-        }
-    }
-
-    // Blend 0 is day, 1 is night: lights, sky and fog all follow
+    // Blend 0 is day, 1 is night: lights and sky follow
     setDayNight()
     {
         this.dayNight = { value: 0 }
 
         this.colors = {}
-        for(const key of ['skyTop', 'skyHorizon', 'skyBottom', 'key', 'hemiSky', 'hemiGround'])
+        for(const key of ['skyTop', 'skyHorizon', 'skyBottom', 'key', 'hemiSky', 'hemiGround', 'rim'])
         {
             this.colors[key] = {
                 day: new THREE.Color(this.palette.day[key]),
@@ -191,19 +179,24 @@ export default class Environment
     applyDayNight()
     {
         const blend = this.dayNight.value
-        const mix = (target, key) => target.lerpColors(this.colors[key].day, this.colors[key].night, blend)
 
-        mix(this.sky.material.uniforms.uTopColor.value, 'skyTop')
-        mix(this.sky.material.uniforms.uHorizonColor.value, 'skyHorizon')
-        mix(this.sky.material.uniforms.uBottomColor.value, 'skyBottom')
-        mix(this.scene.fog.color, 'skyHorizon')
-        mix(this.keyLight.color, 'key')
-        mix(this.hemisphereLight.color, 'hemiSky')
-        mix(this.hemisphereLight.groundColor, 'hemiGround')
+        this.mixColor(this.sky.material.uniforms.uTopColor.value, 'skyTop', blend)
+        this.mixColor(this.sky.material.uniforms.uHorizonColor.value, 'skyHorizon', blend)
+        this.mixColor(this.sky.material.uniforms.uBottomColor.value, 'skyBottom', blend)
+        this.mixColor(this.keyLight.color, 'key', blend)
+        this.mixColor(this.hemisphereLight.color, 'hemiSky', blend)
+        this.mixColor(this.hemisphereLight.groundColor, 'hemiGround', blend)
+        this.mixColor(this.rimLight.color, 'rim', blend)
 
         this.keyLight.intensity = THREE.MathUtils.lerp(this.config.keyIntensity, this.config.nightKeyIntensity, blend)
         this.hemisphereLight.intensity = THREE.MathUtils.lerp(this.config.hemiIntensity, this.config.nightHemiIntensity, blend)
-        this.scene.environmentIntensity = THREE.MathUtils.lerp(this.config.environmentIntensity, this.config.environmentIntensity * 0.3, blend)
+        this.rimLight.intensity = this.config.nightRimIntensity * blend
+    }
+
+    // Runs every frame of the day/night tween, so a method rather than a closure
+    mixColor(target, key, blend)
+    {
+        target.lerpColors(this.colors[key].day, this.colors[key].night, blend)
     }
 
     // Lights off for bedtime, on again in the morning

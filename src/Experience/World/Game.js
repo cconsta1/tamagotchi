@@ -11,6 +11,7 @@ const LOW_MESSAGES = {
     shine: 'I could really use a polish…',
     charge: 'So… sleepy… need a charge…'
 }
+const KEY_SOUNDS = { a: 'cursor', b: 'confirm', c: 'back' }
 const PET_LINES = ['Hehe!', 'Beep boop ♥', 'More pats!', 'That tickles!', 'Whirr…', '♥']
 const EAT_LINES = ['Yum, fresh fuel!', 'Crunchy volts!', 'Mmm, tasty amps!']
 const CHARGE_LINES = ['Something is moving in there…', 'It\'s getting warmer!', 'Here it comes!']
@@ -35,7 +36,7 @@ export default class Game extends EventEmitter
         this.world = this.experience.world
         this.environment = this.world.environment
         this.island = this.world.island
-        this.giftBox = this.world.giftBox
+        this.egg = this.world.egg
         this.pet = this.world.pet
         this.mess = this.world.mess
         this.food = this.world.food
@@ -44,9 +45,10 @@ export default class Game extends EventEmitter
         // Setup
         this.state = 'egg'
         this.sleep = 'awake' // awake, bedtime, asleep
-        this.lastMessage = 'Tap the gift box to wake your bot!'
+        this.lastMessage = 'Tap the egg to hatch your bot!'
         this.timeScale = 1
         this.saveTimer = this.config.storage.interval
+        this.alertCooldown = 0 // Seconds until the low stat alert may beep again
         this.zzzTimer = 0
         this.pokes = []
         this.hovered = null
@@ -61,9 +63,10 @@ export default class Game extends EventEmitter
         this.petState = new PetState(this.config)
 
         this.setUIEvents()
-        this.setGiftBoxEvents()
+        this.setEggEvents()
         this.setPetEvents()
         this.setFoodEvents()
+        this.setMessEvents()
         this.setPetStateEvents()
         this.setPointer()
         this.setStorage()
@@ -82,12 +85,18 @@ export default class Game extends EventEmitter
         {
             this.boltCatch?.setSteer(axis)
         })
+
+        // The A, B and C keys each have their own blip
+        this.ui.on('press.game', (key) =>
+        {
+            this.sound.play(KEY_SOUNDS[key])
+        })
     }
 
-    // Tap, tap, tap: the box shakes harder, bursts, and the robot pops out
-    setGiftBoxEvents()
+    // Tap, tap, tap: the egg shakes harder, cracks, pops, and the robot comes out
+    setEggEvents()
     {
-        this.giftBox.on('charge.game', (charge, taps) =>
+        this.egg.on('charge.game', (charge, taps) =>
         {
             if(this.state === 'egg')
             {
@@ -96,31 +105,32 @@ export default class Game extends EventEmitter
 
             const strength = charge / taps
             this.sound.play('shake', { pitch: 1 + strength * 0.5 })
+            this.sound.play('chirp', { pitch: 0.8 + strength * 0.4, volume: 0.6 })
             this.camera.shake(0.04 + strength * 0.08)
             this.say(CHARGE_LINES[Math.min(charge, CHARGE_LINES.length) - 1])
         })
 
-        this.giftBox.on('open.game', () =>
+        this.egg.on('open.game', () =>
         {
             this.clearHover()
             this.sound.play('hatch')
-            this.camera.dollyIn(0.25, 1.8)
+            this.camera.dollyIn(0.18, 1.8) // Gentler than before: the egg is robot-sized now, keep its top in frame on portrait
 
-            // A beat for the lid to clear, then pop out with an overshoot
-            this.hatchCall = gsap.delayedCall(0.3, () =>
+            // A beat for the top half to clear, then pop out with an overshoot (a plain fade-in for reduced motion)
+            this.hatchCall = gsap.delayedCall(this.config.hatch.revealDelay, () =>
             {
                 this.hatchCall = null
                 this.petState.reset()
                 this.pet.setStageScale(0.01)
                 this.pet.spawn()
-                this.pet.setStageScale(this.petState.getStage().scale, true, 'back.out(3)')
+                this.pet.setStageScale(this.petState.getStage().scale, true, this.egg.reducedMotion ? 'sine.out' : 'back.out(3)')
                 this.pet.playEmote('Wave', this.camera.instance.position)
                 this.petState.startle(1)
-                this.particles.emit('hearts', this.giftBox.topPoint, 8)
+                this.particles.emit('hearts', this.egg.topPoint, 8)
             })
         })
 
-        this.giftBox.on('hatched.game', () =>
+        this.egg.on('hatched.game', () =>
         {
             this.hatch()
         })
@@ -163,6 +173,20 @@ export default class Game extends EventEmitter
         })
     }
 
+    // Spent cells land with a plip; the HUD hears how many are lying around
+    setMessEvents()
+    {
+        this.mess.on('drop.game', () =>
+        {
+            this.sound.play('plip', { pitch: 0.9 + Math.random() * 0.2 })
+        })
+
+        this.mess.on('change.game', (count) =>
+        {
+            this.trigger('messChange', [count])
+        })
+    }
+
     setPetStateEvents()
     {
         this.petState.on('change', () =>
@@ -173,6 +197,7 @@ export default class Game extends EventEmitter
         this.petState.on('low', (name) =>
         {
             this.say(LOW_MESSAGES[name])
+            this.playLowAlert()
         })
 
         this.petState.on('neglectWarning', () =>
@@ -233,9 +258,9 @@ export default class Game extends EventEmitter
                 return
             }
 
-            if(hit.kind === 'giftBox')
+            if(hit.kind === 'egg')
             {
-                this.giftBox.tap()
+                this.egg.tap()
             }
             else if(hit.kind === 'pet')
             {
@@ -271,10 +296,10 @@ export default class Game extends EventEmitter
             return
         }
 
-        // Skip the box, bring the pet straight back (awake)
+        // Skip the egg, bring the pet straight back (awake)
         this.petState.load(save)
         this.petState.setSleeping(false)
-        this.giftBox.skip()
+        this.egg.skip()
         this.pet.spawn()
         this.pet.setStageScale(this.petState.getStage().scale)
 
@@ -322,9 +347,9 @@ export default class Game extends EventEmitter
 
         // Events
         const actions = {
-            hatch: () => this.giftBox.autoOpen(),
+            hatch: () => this.egg.autoOpen(),
             evolve: () => this.petState.evolve(),
-            spawnMess: () => this.mess.spawn(this.pet.model.position),
+            spawnMess: () => this.mess.dropFrom(this.pet.model),
             kill: () => this.petState.die(),
             resetSave: () =>
             {
@@ -378,7 +403,7 @@ export default class Game extends EventEmitter
     {
         if(name === 'deploy')
         {
-            this.giftBox.autoOpen()
+            this.egg.autoOpen()
             return
         }
 
@@ -386,7 +411,7 @@ export default class Game extends EventEmitter
         {
             this.sound.setMuted(!this.sound.muted)
             this.trigger('muteChange', [this.sound.muted])
-            this.sound.play('pop')
+            this.sound.play('confirm')
             this.save()
             return
         }
@@ -496,6 +521,7 @@ export default class Game extends EventEmitter
         this.particles.emit('sparkles', position, 18)
         this.particles.emit('bolts', position, 6)
         this.food.consume()
+        this.mess.queueDigest()
 
         this.petState.apply(this.config.actions.feed)
         this.petState.startle(0.5)
@@ -728,24 +754,33 @@ export default class Game extends EventEmitter
     /**
      * Pointer interactions
      */
-    // What is under the pointer: the gift box, the pet, food or a mess
+    pushAll(target, list)
+    {
+        for(let i = 0; i < list.length; i++)
+        {
+            target.push(list[i])
+        }
+    }
+
+    // What is under the pointer: the egg, the pet, food or a mess
     pick()
     {
         const targets = this.targets
         targets.length = 0
 
-        if(this.giftBox.isTappable())
+        // Runs on every pointer move: plain pushes, no spreads or new arrays
+        if(this.egg.isTappable())
         {
-            targets.push(...this.giftBox.hitboxList)
+            this.pushAll(targets, this.egg.hitboxList)
         }
         else if(this.state === 'alive')
         {
-            targets.push(...this.pet.hitboxList)
+            this.pushAll(targets, this.pet.hitboxList)
             if(this.food.isAvailable())
             {
-                targets.push(...this.food.hitboxList)
+                this.pushAll(targets, this.food.hitboxList)
             }
-            targets.push(...this.mess.getHitboxes())
+            this.mess.collectHitboxes(targets)
         }
 
         const hit = this.pointer.raycast(targets)
@@ -755,9 +790,9 @@ export default class Game extends EventEmitter
         }
 
         const object = hit.object
-        if(object === this.giftBox.hitbox)
+        if(object === this.egg.hitbox)
         {
-            return { kind: 'giftBox' }
+            return { kind: 'egg' }
         }
         if(object.userData.part)
         {
@@ -805,9 +840,9 @@ export default class Game extends EventEmitter
             return
         }
 
-        if(hit.kind === 'giftBox')
+        if(hit.kind === 'egg')
         {
-            this.giftBox.setHovered(hovered)
+            this.egg.setHovered(hovered)
         }
         else if(hit.kind === 'pet')
         {
@@ -933,7 +968,7 @@ export default class Game extends EventEmitter
     /**
      * Life cycle
      */
-    // The box is gone: the robot is ours
+    // The egg is gone: the robot is ours
     hatch()
     {
         this.mess.clearAll()
@@ -965,6 +1000,18 @@ export default class Game extends EventEmitter
         this.save()
     }
 
+    // Three beeps when a stat first dips low, then a long cooldown so it never nags.
+    // Quiet when asleep, in the mini-game, hidden or not alive; Sound skips it when muted
+    playLowAlert()
+    {
+        if(this.state !== 'alive' || this.sleep !== 'awake' || this.time.hidden || this.alertCooldown > 0)
+        {
+            return
+        }
+        this.alertCooldown = this.config.sound.alertCooldown
+        this.sound.play('lowAlert')
+    }
+
     die()
     {
         if(this.boltCatch)
@@ -979,14 +1026,14 @@ export default class Game extends EventEmitter
         }
         this.food.clear()
         this.pet.die()
-        this.sound.play('sad')
+        this.sound.play('death')
         this.camera.shake(0.3)
         this.setState('dead')
         this.say('Oh no! Your buddy powered down. Reboot to start over')
         this.save()
     }
 
-    // Back to a fresh gift box
+    // Back to a fresh egg
     reboot()
     {
         this.hatchCall?.kill()
@@ -1000,11 +1047,11 @@ export default class Game extends EventEmitter
         this.food.clear()
         this.petState.reset()
         this.pet.hide()
-        this.giftBox.reset()
+        this.egg.reset()
         this.sound.play('pop', { pitch: 0.7 })
         this.setState('egg')
         this.trigger('stageChange', [this.petState.getStage().name])
-        this.say('Fresh gift delivered. Tap it to wake your bot!')
+        this.say('A fresh egg! Tap it to hatch your bot.')
         this.save()
     }
 
@@ -1052,6 +1099,8 @@ export default class Game extends EventEmitter
             return
         }
 
+        this.alertCooldown = Math.max(0, this.alertCooldown - delta)
+
         // Autosave on real time
         this.saveTimer -= delta
         if(this.saveTimer <= 0)
@@ -1065,7 +1114,7 @@ export default class Game extends EventEmitter
         if(this.state === 'alive')
         {
             this.petState.update(simDelta, this.mess.items.length)
-            this.mess.update(simDelta, this.pet.model.position)
+            this.mess.tick(simDelta, this.pet.model)
             this.updateSleep(delta)
         }
         else if(this.state === 'minigame')
@@ -1106,12 +1155,15 @@ export default class Game extends EventEmitter
         this.destroyBoltCatch()
         this.ui.off('action.game')
         this.ui.off('steer.game')
-        this.giftBox.off('charge.game')
-        this.giftBox.off('open.game')
-        this.giftBox.off('hatched.game')
+        this.ui.off('press.game')
+        this.egg.off('charge.game')
+        this.egg.off('open.game')
+        this.egg.off('hatched.game')
         this.pet.off('arrive.game')
         this.pet.off('asleep.game')
         this.food.off('landed.game')
+        this.mess.off('drop.game')
+        this.mess.off('change.game')
         this.storage.off('save.game')
         this.pointer.off('down.game')
         this.pointer.off('move.game')

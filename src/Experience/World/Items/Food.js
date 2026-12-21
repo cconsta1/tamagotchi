@@ -14,7 +14,9 @@ export default class Food extends EventEmitter
         this.scene = this.experience.scene
         this.time = this.experience.time
         this.config = this.experience.config.food
+        this.palette = this.experience.config.palette.food
         this.environment = this.experience.world.environment
+        this.outline = this.experience.world.outline
 
         // Setup
         this.state = 'none' // none, falling, ground, dragging, eaten
@@ -36,16 +38,16 @@ export default class Food extends EventEmitter
 
         const body = new THREE.Mesh(
             new THREE.CylinderGeometry(0.28, 0.28, 0.7, 20),
-            this.environment.createToonMaterial({ color: '#ffd98e' })
+            this.environment.createToonMaterial({ color: this.palette.body })
         )
         const cap = new THREE.Mesh(
             new THREE.CylinderGeometry(0.12, 0.12, 0.14, 14),
-            this.environment.createToonMaterial({ color: '#d3c8f4' })
+            this.environment.createToonMaterial({ color: this.palette.cap })
         )
         cap.position.y = 0.42
 
         // Bright enough to bloom
-        this.glowMaterial = new THREE.MeshBasicMaterial({ color: new THREE.Color('#7fe9ff').multiplyScalar(2.4) })
+        this.glowMaterial = new THREE.MeshBasicMaterial({ color: new THREE.Color(this.palette.glow).multiplyScalar(this.experience.config.render.glow) })
         const band = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.29, 0.12, 20), this.glowMaterial)
 
         for(const mesh of [body, cap, band])
@@ -53,6 +55,7 @@ export default class Food extends EventEmitter
             mesh.castShadow = true
             this.pivot.add(mesh)
         }
+        this.outline.add(this.pivot)
 
         // Fatter invisible hitbox, easier to grab on a phone
         this.hitbox = new THREE.Mesh(new THREE.SphereGeometry(0.75, 10, 8), new THREE.MeshBasicMaterial({ visible: false }))

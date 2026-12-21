@@ -1,28 +1,75 @@
+// Seven pastel hues plus ink, so every prop reads as one set
+// style.css mirrors these as CSS variables: change both together
+const swatch = {
+    cream: '#fff1c9',
+    sand: '#f7dcc0',
+    peach: '#ffc98f',
+    pink: '#ff9fb8',
+    lilac: '#d3c8f4',
+    mint: '#c4ecc9',
+    aqua: '#7fe9ff',
+    ink: '#4b3f66'
+}
+
+// Deeper tones of the same hues, for small details that sit on the base colour
+const deep = {
+    sand: '#efc6a6',
+    mint: '#8fd4a5'
+}
+
 // Every gameplay number lives here, times are in seconds
 export default {
-    // Soft pastel palette, robot colours are keyed by the GLB material names
+    // Robot colours are keyed by the GLB material names
     palette:
     {
+        swatch,
+        deep,
+        outline: swatch.ink,
         robot:
         {
-            Main: '#ffc98f',
-            Grey: '#d3c8f4',
-            Black: '#4b3f66'
+            Main: swatch.peach,
+            Grey: swatch.lilac,
+            Black: swatch.ink
         },
-        giftBox:
+        robotDead: '#9d97ad', // Powered down grey, blended over the robot colours
+        egg:
         {
-            box: '#c9b5ff',
-            ribbon: '#ff9fb8'
+            top: swatch.cream,
+            bottom: swatch.lilac,
+            seam: swatch.pink,
+            crack: swatch.aqua, // Emissive, pushed by render.glow so it blooms
+            screen: swatch.ink,
+            heart: swatch.pink,
+            nest: deep.sand
         },
+        flash: swatch.cream,
         island:
         {
-            top: '#c4ecc9',
-            side: '#f7dcc0',
-            rim: '#efc6a6',
-            rock: '#d9d0ec',
-            tuft: '#8fd4a5',
-            pad: '#fff1c9',
-            padGlow: '#7fe9ff'
+            top: swatch.mint,
+            side: swatch.sand,
+            rim: deep.sand,
+            rock: deep.sand, // Warm and round, so rocks never look like a spent cell
+            tuft: deep.mint,
+            pad: swatch.cream,
+            padGlow: swatch.aqua
+        },
+        food:
+        {
+            body: swatch.peach,
+            cap: swatch.lilac,
+            glow: swatch.aqua
+        },
+        // A dead twin of the snack: dark body, lilac cap, hazard band
+        mess:
+        {
+            body: swatch.ink,
+            cap: swatch.lilac,
+            band: '#ffd84a' // Hazard yellow, the one colour outside the swatch
+        },
+        miniGame:
+        {
+            bolt: swatch.peach,
+            gear: swatch.ink // Dark, so hazards never read as prizes
         },
         day:
         {
@@ -31,18 +78,21 @@ export default {
             skyBottom: '#ffd3c4',
             key: '#ffd7ae',
             hemiSky: '#fff1e6',
-            hemiGround: '#e9c7d8'
+            hemiGround: '#e9c7d8',
+            rim: swatch.aqua
         },
+        // Lavender moonlight rather than navy, so the robot stays readable
         night:
         {
-            skyTop: '#16163a',
-            skyHorizon: '#47407a',
-            skyBottom: '#2a2550',
-            key: '#9ab0ff',
-            hemiSky: '#6d71b8',
-            hemiGround: '#352c55'
+            skyTop: '#232a66',
+            skyHorizon: '#6b5fb0',
+            skyBottom: '#3a3373',
+            key: '#b8c4ff',
+            hemiSky: '#a3a8ec',
+            hemiGround: '#5c4f8a',
+            rim: swatch.aqua
         },
-        blobShadow: '#5c4a70'
+        blobShadow: swatch.ink
     },
 
     // Lighting and post-processing
@@ -52,13 +102,17 @@ export default {
         toneMappingExposure: 1.0,
         keyIntensity: 2.2,
         hemiIntensity: 1.1,
-        nightKeyIntensity: 0.35,
-        nightHemiIntensity: 0.45,
-        environmentIntensity: 0.3,
-        fogNear: 24,
-        fogFar: 60,
-        toonSteps: [0.45, 0.68, 0.86, 1],
-        bloom: { strength: 0.45, radius: 0.5, threshold: 1.1 },
+        nightKeyIntensity: 0.85,
+        nightHemiIntensity: 0.9,
+        nightRimIntensity: 2, // Back light that outlines the robot at night, off by day
+        // Key light shadow: a tight box around the island keeps the texels small
+        shadow: { mapSize: 2048, extent: 9.5, bias: - 0.0004, normalBias: 0.02 },
+        toonSteps: [0.5, 0.78, 1], // Three hard bands: shadow, terminator, lit
+        skyBands: { top: 0.12, bottom: - 0.12 }, // Heights where the flat sky bands meet
+        // Lit toon surfaces peak near 1, so only colours pushed by glow get past the threshold
+        bloom: { strength: 0.25, radius: 0.2, threshold: 1.4 },
+        glow: 2.4, // Colour multiplier for emissive bits: pad ring, snack band, bolts
+        outlineWidth: 0.035, // World units, inverted hull around the pet and props
         postMinWidth: 700 // Smaller screens skip post-processing
     },
 
@@ -147,8 +201,21 @@ export default {
     // Hatching
     hatch:
     {
-        taps: 3, // Taps to charge the box open
-        autoTapInterval: 0.45 // The Deploy button taps for you at this pace
+        taps: 3, // Taps to crack the egg open, one seam segment each
+        autoTapInterval: 0.45, // The Deploy button taps for you at this pace
+        popHold: 0.25, // Held breath between the last tap and the pop
+        revealDelay: 0.3, // From the pop to the robot springing out; the hatch jingle lands on it
+        eggHeight: 1.6, // Egg units: the whole egg is scaled by eggToRobot
+        eggRadius: 0.62, // Widest point
+        eggTaper: 0.12, // How much fuller the bottom is than the top
+        seamHeight: 0.82, // Where the two halves split
+        seamWidth: 0.12,
+        seamTeeth: 9,
+        screenHeight: 1.12, // Centre of the LCD window
+        nestRadius: 0.48,
+        nestTube: 0.12,
+        eggToRobot: 1.3, // Egg height over the baby robot's measured height; the egg units above scale with it
+        flashSize: 5 // Pop flash sprite, in egg units
     },
 
     // Bolt Catch mini-game
@@ -184,14 +251,20 @@ export default {
         }
     },
 
-    // Mess: oil puddles and scrap bits
+    // Mess: spent cells, one per meal plus one now and then
     mess:
     {
         spawnInterval: 18, // Simulation seconds
+        digestDelay: 6, // Simulation seconds from a meal to its spent cell
+        dropDistance: 1.4, // Behind the robot
+        launchHeight: 2, // Robot model units: the cell pops out at its hip
+        launchLift: 0.5, // Extra hop before it falls
+        retryDelay: 2, // Simulation seconds before trying again when there is no room
+        smokeInterval: 1.5,
+        wobbleInterval: 0.5,
         max: 6,
         wipeShine: 12, // Shine per mess wiped by hand
         minSpacing: 1.3,
-        minPetDistance: 2,
         maxAttempts: 12
     },
 
@@ -237,7 +310,13 @@ export default {
         lookYaw: 1.0, // Radians the head turns at most
         lookPitch: 0.4,
         lookSpeed: 6,
-        hoverSquash: 0.06
+        hoverSquash: 0.06,
+        deadFade: 1.2, // Seconds to power down
+        deadTint: 0.75, // How far the colours go toward the dead grey
+        deadDroop: 0.55, // Radians the head hangs forward
+        blobShadowSize: 2, // Times the stage scale
+        floorSharpness: 10, // How fast the feet follow a step up onto the pad
+        blobShadowOpacity: 0.22
     },
 
     // Pointer
@@ -257,11 +336,25 @@ export default {
         maxDistance: 18
     },
 
+    // Chiptune sound, all synthesized
+    sound:
+    {
+        volume: 0.45, // Master, before the limiter
+        limiter: { threshold: - 6, ratio: 20, release: 0.12 }, // dB: keeps stacked squares from clipping
+        alertCooldown: 60 // Seconds before the low stat alert may beep again
+    },
+
     // Log and speech bubble
     log:
     {
         maxEntries: 6,
         bubbleBase: 1.8, // Seconds on screen, plus a bit per character
         bubblePerChar: 0.045
+    },
+
+    // Vintage HUD
+    hud:
+    {
+        segments: 5 // Chunky LCD blocks or hearts per stat
     }
 }

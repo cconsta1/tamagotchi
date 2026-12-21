@@ -23,6 +23,7 @@ export default class BoltCatch extends EventEmitter
         this.camera = this.experience.camera
         this.pointer = this.experience.pointer
         this.config = this.experience.config.miniGame
+        this.palette = this.experience.config.palette.miniGame
         this.environment = this.experience.world.environment
         this.particles = this.experience.world.particles
         this.pet = this.experience.world.pet
@@ -125,8 +126,8 @@ export default class BoltCatch extends EventEmitter
     {
         this.materials = {
             // Bright enough to bloom
-            bolt: new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffe27a').multiplyScalar(1.7) }),
-            gear: this.environment.createToonMaterial({ color: '#b07a62' })
+            bolt: new THREE.MeshBasicMaterial({ color: new THREE.Color(this.palette.bolt).multiplyScalar(this.experience.config.render.glow) }),
+            gear: this.environment.createToonMaterial({ color: this.palette.gear })
         }
     }
 
@@ -258,7 +259,14 @@ export default class BoltCatch extends EventEmitter
         this.spawnTimer = lerp(config.spawnInterval[0], config.spawnInterval[1], progress) * (0.8 + Math.random() * 0.4)
 
         const kind = Math.random() < lerp(config.gearChance[0], config.gearChance[1], progress) ? 'gear' : 'bolt'
-        const item = this.items.find((candidate) => !candidate.active && candidate.kind === kind)
+        let item = null
+        for(let i = 0; i < this.items.length && !item; i++)
+        {
+            if(!this.items[i].active && this.items[i].kind === kind)
+            {
+                item = this.items[i]
+            }
+        }
         if(!item)
         {
             return

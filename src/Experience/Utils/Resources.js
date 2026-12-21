@@ -1,6 +1,5 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js'
 import EventEmitter from './EventEmitter.js'
 
 export default class Resources extends EventEmitter
@@ -25,10 +24,8 @@ export default class Resources extends EventEmitter
     {
         this.loaders = {}
 
-        // Models, the Draco decoder ships with three and is only fetched for compressed files
-        this.loaders.dracoLoader = new DRACOLoader()
+        // Models: none are Draco compressed, so no decoder ships with the build
         this.loaders.gltfLoader = new GLTFLoader()
-        this.loaders.gltfLoader.setDRACOLoader(this.loaders.dracoLoader)
 
         // Textures
         this.loaders.textureLoader = new THREE.TextureLoader()
@@ -93,6 +90,6 @@ export default class Resources extends EventEmitter
 
     destroy()
     {
-        this.loaders.dracoLoader.dispose()
+        this.loaders = null
     }
 }

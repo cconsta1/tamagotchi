@@ -41,6 +41,7 @@ export default class Pet extends EventEmitter
         this.setFace()
         this.setAnimation()
         this.setHead()
+        this.setGrounding()
         this.setHitboxes()
         this.setBrain()
     }
@@ -55,6 +56,7 @@ export default class Pet extends EventEmitter
         // One toon material per GLB material, coloured from the palette
         const palette = this.config.palette.robot
         this.materials = {}
+        this.baseColors = {}
         this.model.traverse((child) =>
         {
             if(child.isMesh)
@@ -63,6 +65,7 @@ export default class Pet extends EventEmitter
                 if(!this.materials[name])
                 {
                     this.materials[name] = this.environment.createToonMaterial({ color: palette[name] ?? child.material.color })
+                    this.baseColors[name] = this.materials[name].color.clone()
                     child.material.dispose()
                 }
                 child.material = this.materials[name]
@@ -70,29 +73,63 @@ export default class Pet extends EventEmitter
                 child.receiveShadow = true
             }
         })
+
+        // Ink outline, added after the material swap so it only sees the robot's own meshes
+        this.experience.world.outline.add(this.model)
+
+        this.measureHeight()
+
+        // Powered down: 0 is alive colours, 1 is fully greyed out with the head dropped
+        this.powerDown = { value: 0 }
+        this.deadColor = new THREE.Color(this.config.palette.robotDead)
     }
 
-    // Soft dark disc that follows the pet, under the real shadow
+    // Height at scale 1 in the rest pose, so other things (the egg) can be sized around the robot
+    // Skinned bounds read the bone matrices, which are only filled once the skeleton updates
+    measureHeight()
+    {
+        this.model.scale.setScalar(1)
+        this.model.updateMatrixWorld(true)
+        this.model.traverse((child) =>
+        {
+            if(child.isSkinnedMesh)
+            {
+                child.skeleton.update()
+                child.boundingBox = null
+            }
+        })
+        const box = new THREE.Box3().setFromObject(this.model)
+        this.height = box.max.y - box.min.y
+        this.model.scale.setScalar(this.baseScale)
+    }
+
+    // Hard-edged contact disc that follows the pet, under the real shadow
+    // The disc is computed into a DataTexture (world classes stay off the DOM), with a 1.5 texel edge for antialiasing
     setBlobShadow()
     {
-        const size = 128
-        const canvas = document.createElement('canvas')
-        canvas.width = size
-        canvas.height = size
-        const context = canvas.getContext('2d')
-        const gradient = context.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2)
-        gradient.addColorStop(0, 'rgba(255, 255, 255, 1)')
-        gradient.addColorStop(1, 'rgba(255, 255, 255, 0)')
-        context.fillStyle = gradient
-        context.fillRect(0, 0, size, size)
+        const size = 64
+        const data = new Uint8Array(size * size * 4)
+        for(let y = 0; y < size; y++)
+        {
+            for(let x = 0; x < size; x++)
+            {
+                const distance = Math.hypot(x + 0.5 - size / 2, y + 0.5 - size / 2) / (size / 2)
+                const value = Math.round(THREE.MathUtils.clamp((1 - distance) * size / 3, 0, 1) * 255)
+                data.fill(value, (y * size + x) * 4, (y * size + x) * 4 + 4)
+            }
+        }
+        const alphaMap = new THREE.DataTexture(data, size, size, THREE.RGBAFormat)
+        alphaMap.minFilter = THREE.LinearFilter
+        alphaMap.magFilter = THREE.LinearFilter
+        alphaMap.needsUpdate = true
 
         this.blobShadow = new THREE.Mesh(
             new THREE.PlaneGeometry(1, 1),
             new THREE.MeshBasicMaterial({
                 color: this.config.palette.blobShadow,
-                alphaMap: new THREE.CanvasTexture(canvas),
+                alphaMap,
                 transparent: true,
-                opacity: 0.35,
+                opacity: this.config.pet.blobShadowOpacity,
                 depthWrite: false
             })
         )
@@ -190,6 +227,50 @@ export default class Pet extends EventEmitter
         }
     }
 
+    // Walking and Running swing the feet below the clip's floor line, and the pad stands
+    // above the grass: the robot is lifted each frame just enough that no sole sinks in.
+    // The feet are rigid meshes with 64 vertices each, cheap to scan
+    setGrounding()
+    {
+        this.feet = []
+        for(const name of ['FootL_1', 'FootR_1'])
+        {
+            const foot = this.model.getObjectByName(name)
+            if(foot)
+            {
+                this.feet.push(foot)
+            }
+        }
+        this.floor = 0
+    }
+
+    updateGrounding(delta)
+    {
+        // Step up onto the pad smoothly instead of popping
+        const target = this.island.getFloorHeight(this.model.position.x, this.model.position.z)
+        this.floor += (target - this.floor) * (1 - Math.exp(- delta * this.config.pet.floorSharpness))
+
+        const vector = this.temp.vector
+        let lowest = Infinity
+        for(const foot of this.feet)
+        {
+            const position = foot.geometry.attributes.position
+            for(let i = 0; i < position.count; i++)
+            {
+                vector.fromBufferAttribute(position, i).applyMatrix4(foot.matrixWorld)
+                lowest = Math.min(lowest, vector.y)
+            }
+        }
+        if(lowest === Infinity)
+        {
+            return
+        }
+
+        // Relative to the model's origin, so last frame's lift is not counted twice
+        const sole = lowest - this.model.position.y
+        this.model.position.y = this.floor + Math.max(0, - sole)
+    }
+
     // Invisible shapes for clicks: a sphere that follows the head bone, a cylinder for the body
     // Sizes are in model units (the robot is 4.4 units tall at scale 1)
     setHitboxes()
@@ -280,6 +361,9 @@ export default class Pet extends EventEmitter
     spawn()
     {
         this.alive = true
+        gsap.killTweensOf(this.powerDown)
+        this.powerDown.value = 0
+        this.applyPowerDown()
         this.model.visible = true
         this.blobShadow.visible = true
         this.setIdle()
@@ -292,13 +376,42 @@ export default class Pet extends EventEmitter
         this.brain.activity = 'hidden'
         this.model.position.set(0, 0, 0)
         this.model.rotation.set(0, 0, 0)
+        this.floor = 0
     }
 
+    // The authored Death clip pulls the head and limbs off the body,
+    // so slump into a seat instead, then grey out and drop the head
     die()
     {
         this.alive = false
         this.brain.activity = 'dead'
-        this.fadeToAction('Death', this.config.pet.emoteFade)
+        this.brain.hasFaceTarget = false
+        if(this.animation.current !== this.animation.actions.Sitting)
+        {
+            this.fadeToAction('Sitting', this.config.pet.emoteFade)
+        }
+
+        gsap.to(this.powerDown, {
+            value: 1,
+            duration: this.config.pet.deadFade,
+            ease: 'power2.inOut',
+            overwrite: true,
+            onUpdate: () =>
+            {
+                this.applyPowerDown()
+            }
+        })
+        this.particles.emit('dust', this.model.position, 8)
+    }
+
+    // Blend every robot material from its palette colour toward the dead grey
+    applyPowerDown()
+    {
+        const amount = this.powerDown.value * this.config.pet.deadTint
+        for(const name in this.materials)
+        {
+            this.materials[name].color.lerpColors(this.baseColors[name], this.deadColor, amount)
+        }
     }
 
     // Size for a life stage, with a bouncy overshoot when growing
@@ -319,11 +432,6 @@ export default class Pet extends EventEmitter
     /**
      * Behaviour
      */
-    isBusy()
-    {
-        return ['emote', 'sit', 'sleep', 'stand', 'dead', 'hidden', 'controlled'].includes(this.brain.activity)
-    }
-
     setIdle()
     {
         const range = this.config.pet.idleTime
@@ -567,7 +675,8 @@ export default class Pet extends EventEmitter
         // World space turn: yaw around up, pitch around the pet's side axis
         temp.axis.set(1, 0, 0).applyAxisAngle(UP, this.model.rotation.y)
         temp.quaternion.setFromAxisAngle(UP, head.yaw)
-        temp.quaternion2.setFromAxisAngle(temp.axis, - head.pitch)
+        // A powered down robot hangs its head forward
+        temp.quaternion2.setFromAxisAngle(temp.axis, - head.pitch + this.powerDown.value * config.deadDroop)
         temp.quaternion.multiply(temp.quaternion2)
 
         // Convert into the bone's parent space and apply on top of the animated pose
@@ -621,8 +730,9 @@ export default class Pet extends EventEmitter
         this.headAnchor.position.set(this.temp.vector.x, this.temp.vector.y + 2.2, this.temp.vector.z)
 
         this.blobShadow.position.x = this.model.position.x
+        this.blobShadow.position.y = this.floor + 0.015
         this.blobShadow.position.z = this.model.position.z
-        this.blobShadow.scale.setScalar(this.baseScale * 3.2)
+        this.blobShadow.scale.setScalar(this.baseScale * this.config.pet.blobShadowSize)
     }
 
     update(delta)
@@ -639,6 +749,7 @@ export default class Pet extends EventEmitter
         this.animation.mixer.update(delta)
         this.updateScale()
         this.model.updateMatrixWorld()
+        this.updateGrounding(delta)
         this.updateHeadLook(delta)
         this.updateExpression(delta)
         this.updateAttachments()

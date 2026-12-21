@@ -8,17 +8,13 @@ export default [
         type: 'gltfModel',
         path: 'models/RobotExpressive/RobotExpressive.glb'
     },
-    {
-        name: 'giftBoxModel',
-        type: 'gltfModel',
-        path: 'models/GiftBox/gift_loot_box_thing_wip.glb'
-    },
 
     // Sounds
     { name: 'pop', type: 'audio', path: 'sounds/pop.wav' },
     { name: 'chirp', type: 'audio', path: null },
     { name: 'eat', type: 'audio', path: null },
     { name: 'wipe', type: 'audio', path: null },
+    { name: 'plip', type: 'audio', path: null },
     { name: 'coin', type: 'audio', path: null },
     { name: 'sad', type: 'audio', path: null },
     { name: 'annoyed', type: 'audio', path: null },
