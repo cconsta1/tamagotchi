@@ -9,6 +9,7 @@ export default {
             Grey: '#d3c8f4',
             Black: '#4b3f66'
         },
+        robotDead: '#9d97ad', // Powered down grey, blended over the robot colours
         giftBox:
         {
             box: '#c9b5ff',
@@ -237,7 +238,10 @@ export default {
         lookYaw: 1.0, // Radians the head turns at most
         lookPitch: 0.4,
         lookSpeed: 6,
-        hoverSquash: 0.06
+        hoverSquash: 0.06,
+        deadFade: 1.2, // Seconds to power down
+        deadTint: 0.75, // How far the colours go toward the dead grey
+        deadDroop: 0.55 // Radians the head hangs forward
     },
 
     // Pointer

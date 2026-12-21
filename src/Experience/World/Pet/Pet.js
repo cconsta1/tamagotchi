@@ -55,6 +55,7 @@ export default class Pet extends EventEmitter
         // One toon material per GLB material, coloured from the palette
         const palette = this.config.palette.robot
         this.materials = {}
+        this.baseColors = {}
         this.model.traverse((child) =>
         {
             if(child.isMesh)
@@ -63,6 +64,7 @@ export default class Pet extends EventEmitter
                 if(!this.materials[name])
                 {
                     this.materials[name] = this.environment.createToonMaterial({ color: palette[name] ?? child.material.color })
+                    this.baseColors[name] = this.materials[name].color.clone()
                     child.material.dispose()
                 }
                 child.material = this.materials[name]
@@ -70,6 +72,10 @@ export default class Pet extends EventEmitter
                 child.receiveShadow = true
             }
         })
+
+        // Powered down: 0 is alive colours, 1 is fully greyed out with the head dropped
+        this.powerDown = { value: 0 }
+        this.deadColor = new THREE.Color(this.config.palette.robotDead)
     }
 
     // Soft dark disc that follows the pet, under the real shadow
@@ -280,6 +286,9 @@ export default class Pet extends EventEmitter
     spawn()
     {
         this.alive = true
+        gsap.killTweensOf(this.powerDown)
+        this.powerDown.value = 0
+        this.applyPowerDown()
         this.model.visible = true
         this.blobShadow.visible = true
         this.setIdle()
@@ -294,11 +303,39 @@ export default class Pet extends EventEmitter
         this.model.rotation.set(0, 0, 0)
     }
 
+    // The authored Death clip pulls the head and limbs off the body,
+    // so slump into a seat instead, then grey out and drop the head
     die()
     {
         this.alive = false
         this.brain.activity = 'dead'
-        this.fadeToAction('Death', this.config.pet.emoteFade)
+        this.brain.hasFaceTarget = false
+        if(this.animation.current !== this.animation.actions.Sitting)
+        {
+            this.fadeToAction('Sitting', this.config.pet.emoteFade)
+        }
+
+        gsap.to(this.powerDown, {
+            value: 1,
+            duration: this.config.pet.deadFade,
+            ease: 'power2.inOut',
+            overwrite: true,
+            onUpdate: () =>
+            {
+                this.applyPowerDown()
+            }
+        })
+        this.particles.emit('dust', this.model.position, 8)
+    }
+
+    // Blend every robot material from its palette colour toward the dead grey
+    applyPowerDown()
+    {
+        const amount = this.powerDown.value * this.config.pet.deadTint
+        for(const name in this.materials)
+        {
+            this.materials[name].color.lerpColors(this.baseColors[name], this.deadColor, amount)
+        }
     }
 
     // Size for a life stage, with a bouncy overshoot when growing
@@ -567,7 +604,8 @@ export default class Pet extends EventEmitter
         // World space turn: yaw around up, pitch around the pet's side axis
         temp.axis.set(1, 0, 0).applyAxisAngle(UP, this.model.rotation.y)
         temp.quaternion.setFromAxisAngle(UP, head.yaw)
-        temp.quaternion2.setFromAxisAngle(temp.axis, - head.pitch)
+        // A powered down robot hangs its head forward
+        temp.quaternion2.setFromAxisAngle(temp.axis, - head.pitch + this.powerDown.value * config.deadDroop)
         temp.quaternion.multiply(temp.quaternion2)
 
         // Convert into the bone's parent space and apply on top of the animated pose
