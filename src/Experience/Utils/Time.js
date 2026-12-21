@@ -16,10 +16,12 @@ export default class Time extends EventEmitter
 
         this.setVisibility()
 
-        this.frame = window.requestAnimationFrame(() =>
+        // One callback for every frame, not a new closure each time
+        this.onFrame = () =>
         {
             this.tick()
-        })
+        }
+        this.frame = window.requestAnimationFrame(this.onFrame)
     }
 
     // Pause the simulation while the tab is hidden
@@ -45,10 +47,7 @@ export default class Time extends EventEmitter
 
         this.trigger('tick')
 
-        this.frame = window.requestAnimationFrame(() =>
-        {
-            this.tick()
-        })
+        this.frame = window.requestAnimationFrame(this.onFrame)
     }
 
     destroy()

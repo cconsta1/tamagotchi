@@ -1,3 +1,7 @@
+// Shared by every emitter: resolved event names and the empty argument list
+const RESOLVED = new Map()
+const NO_ARGS = []
+
 export default class EventEmitter
 {
     constructor()
@@ -114,16 +118,17 @@ export default class EventEmitter
         }
 
         let finalResult = null
-        let result = null
 
-        // Default args
-        const args = !(_args instanceof Array) ? [] : _args
+        // Default args, shared so a 'tick' every frame allocates nothing
+        const args = !(_args instanceof Array) ? NO_ARGS : _args
 
-        // Resolve names (should on have one event)
-        let name = this.resolveNames(_name)
-
-        // Resolve name
-        name = this.resolveName(name[ 0 ])
+        // Resolve the name once per event string: the regexes and splits allocate
+        let name = RESOLVED.get(_name)
+        if(!name)
+        {
+            name = this.resolveName(this.resolveNames(_name)[ 0 ])
+            RESOLVED.set(_name, name)
+        }
 
         // Default namespace
         if(name.namespace === 'base')
@@ -133,15 +138,7 @@ export default class EventEmitter
             {
                 if(this.callbacks[ namespace ] instanceof Object && this.callbacks[ namespace ][ name.value ] instanceof Array)
                 {
-                    this.callbacks[ namespace ][ name.value ].forEach(function(callback)
-                    {
-                        result = callback.apply(this, args)
-
-                        if(typeof finalResult === 'undefined')
-                        {
-                            finalResult = result
-                        }
-                    })
+                    finalResult = this.runCallbacks(this.callbacks[ namespace ][ name.value ], args, finalResult)
                 }
             }
         }
@@ -155,15 +152,24 @@ export default class EventEmitter
                 return this
             }
 
-            this.callbacks[ name.namespace ][ name.value ].forEach(function(callback)
-            {
-                result = callback.apply(this, args)
-
-                if(typeof finalResult === 'undefined')
-                    finalResult = result
-            })
+            finalResult = this.runCallbacks(this.callbacks[ name.namespace ][ name.value ], args, finalResult)
         }
 
+        return finalResult
+    }
+
+    // A plain loop instead of forEach, so no closure per trigger
+    runCallbacks(callbacks, args, finalResult)
+    {
+        for(let i = 0; i < callbacks.length; i++)
+        {
+            const result = callbacks[ i ].apply(undefined, args)
+
+            if(typeof finalResult === 'undefined')
+            {
+                finalResult = result
+            }
+        }
         return finalResult
     }
 
