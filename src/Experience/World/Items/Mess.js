@@ -10,6 +10,7 @@ export default class Mess
         this.experience = new Experience()
         this.scene = this.experience.scene
         this.config = this.experience.config.mess
+        this.palette = this.experience.config.palette.mess
         this.environment = this.experience.world.environment
         this.island = this.experience.world.island
 
@@ -38,14 +39,14 @@ export default class Mess
         this.materials = {
             // Glossy so the environment map gives it an oily sheen
             oil: new THREE.MeshStandardMaterial({
-                color: '#3f3557',
+                color: this.palette.oil,
                 roughness: 0.12,
                 metalness: 0.4,
                 polygonOffset: true,
                 polygonOffsetFactor: - 2
             }),
-            scrap: this.environment.createToonMaterial({ color: '#b9b0cf' }),
-            rust: this.environment.createToonMaterial({ color: '#d99a7c' }),
+            scrap: this.environment.createToonMaterial({ color: this.palette.scrap }),
+            rust: this.environment.createToonMaterial({ color: this.palette.rust }),
             hitbox: new THREE.MeshBasicMaterial({ visible: false })
         }
     }

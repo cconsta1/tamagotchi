@@ -4,35 +4,35 @@ import Experience from '../../Experience.js'
 // Atlas cells, drawn once on a canvas: 4 columns, 2 rows
 const CELLS = { heart: 0, sparkle: 1, dust: 2, confetti: 3, z: 4, bolt: 5, ring: 6, dot: 7 }
 
-// Presets: how each kind of particle is born and moves
+// Presets: how each kind of particle is born and moves, colours are swatch names
 const PRESETS = {
     hearts: {
-        cell: CELLS.heart, colors: ['#ff8fb1', '#ff6f9f', '#ffb3c9'], brightness: 1.4,
+        cell: CELLS.heart, colors: ['pink', 'peach'], brightness: 1.4,
         size: [0.6, 0.9], life: [1.1, 1.6], speed: [0.6, 1.2], spread: 0.5, up: 1.6,
         gravity: - 0.6, drag: 1.2, spin: 0.6, offset: 0.3
     },
     sparkles: {
-        cell: CELLS.sparkle, colors: ['#fff6c2', '#c9f5ff', '#ffffff'], brightness: 3,
+        cell: CELLS.sparkle, colors: ['cream', 'aqua'], brightness: 3,
         size: [0.35, 0.7], life: [0.5, 0.9], speed: [1.5, 3], spread: 1, up: 0.8,
         gravity: 0.5, drag: 3, spin: 4, offset: 0.2
     },
     dust: {
-        cell: CELLS.dust, colors: ['#f3e3cf', '#e8d5c0'], brightness: 1,
+        cell: CELLS.dust, colors: ['sand', 'cream'], brightness: 1,
         size: [0.45, 0.8], life: [0.4, 0.7], speed: [0.3, 0.8], spread: 1, up: 0.25,
         gravity: - 0.2, drag: 3, spin: 0, offset: 0.15, grow: 1.6
     },
     confetti: {
-        cell: CELLS.confetti, colors: ['#ff9fb8', '#c9b5ff', '#9fe0c8', '#ffd98e', '#9fc4ff'], brightness: 1.3,
+        cell: CELLS.confetti, colors: ['pink', 'lilac', 'mint', 'peach', 'aqua'], brightness: 1.3,
         size: [0.3, 0.45], life: [1.6, 2.4], speed: [3, 6], spread: 0.9, up: 1.4,
         gravity: 7, drag: 1.6, spin: 9, offset: 0.2
     },
     zzz: {
-        cell: CELLS.z, colors: ['#c9d4ff', '#e6dcff'], brightness: 1.6,
+        cell: CELLS.z, colors: ['lilac', 'cream'], brightness: 1.6,
         size: [0.6, 0.85], life: [1.8, 2.4], speed: [0.2, 0.35], spread: 0.3, up: 1,
         gravity: - 0.25, drag: 0.4, spin: 0.4, offset: 0.1, grow: 1.3, sway: 0.6
     },
     bolts: {
-        cell: CELLS.bolt, colors: ['#fff1a8', '#7fe9ff'], brightness: 2.6,
+        cell: CELLS.bolt, colors: ['cream', 'aqua'], brightness: 2.6,
         size: [0.5, 0.75], life: [0.6, 0.9], speed: [1.5, 2.5], spread: 1, up: 1,
         gravity: 2, drag: 2, spin: 3, offset: 0.2
     }
@@ -52,6 +52,7 @@ export default class Particles
         this.count = 512
         this.cursor = 0
         this.presets = PRESETS
+        this.swatch = this.experience.config.palette.swatch
         this.color = new THREE.Color()
 
         this.setData()
@@ -320,7 +321,7 @@ export default class Particles
             this.data.velocity[i3 + 2] = Math.sin(angle) * outward * Math.random()
 
             // Look
-            this.color.set(preset.colors[Math.floor(Math.random() * preset.colors.length)]).multiplyScalar(preset.brightness)
+            this.color.set(this.swatch[preset.colors[Math.floor(Math.random() * preset.colors.length)]]).multiplyScalar(preset.brightness)
             this.attributes.color.array[i3 + 0] = this.color.r
             this.attributes.color.array[i3 + 1] = this.color.g
             this.attributes.color.array[i3 + 2] = this.color.b

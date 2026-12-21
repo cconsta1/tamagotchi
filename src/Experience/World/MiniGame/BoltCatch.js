@@ -23,6 +23,7 @@ export default class BoltCatch extends EventEmitter
         this.camera = this.experience.camera
         this.pointer = this.experience.pointer
         this.config = this.experience.config.miniGame
+        this.palette = this.experience.config.palette.miniGame
         this.environment = this.experience.world.environment
         this.particles = this.experience.world.particles
         this.pet = this.experience.world.pet
@@ -125,8 +126,8 @@ export default class BoltCatch extends EventEmitter
     {
         this.materials = {
             // Bright enough to bloom
-            bolt: new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffe27a').multiplyScalar(1.7) }),
-            gear: this.environment.createToonMaterial({ color: '#b07a62' })
+            bolt: new THREE.MeshBasicMaterial({ color: new THREE.Color(this.palette.bolt).multiplyScalar(1.7) }),
+            gear: this.environment.createToonMaterial({ color: this.palette.gear })
         }
     }
 

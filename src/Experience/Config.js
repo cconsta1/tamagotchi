@@ -1,29 +1,69 @@
+// Seven pastel hues plus ink, so every prop reads as one set
+// style.css mirrors these as CSS variables: change both together
+const swatch = {
+    cream: '#fff1c9',
+    sand: '#f7dcc0',
+    peach: '#ffc98f',
+    pink: '#ff9fb8',
+    lilac: '#d3c8f4',
+    mint: '#c4ecc9',
+    aqua: '#7fe9ff',
+    ink: '#4b3f66'
+}
+
+// Deeper tones of the same hues, for small details that sit on the base colour
+const deep = {
+    sand: '#efc6a6',
+    mint: '#8fd4a5'
+}
+
 // Every gameplay number lives here, times are in seconds
 export default {
-    // Soft pastel palette, robot colours are keyed by the GLB material names
+    // Robot colours are keyed by the GLB material names
     palette:
     {
+        swatch,
+        deep,
+        outline: swatch.ink,
         robot:
         {
-            Main: '#ffc98f',
-            Grey: '#d3c8f4',
-            Black: '#4b3f66'
+            Main: swatch.peach,
+            Grey: swatch.lilac,
+            Black: swatch.ink
         },
         robotDead: '#9d97ad', // Powered down grey, blended over the robot colours
         giftBox:
         {
-            box: '#c9b5ff',
-            ribbon: '#ff9fb8'
+            box: swatch.lilac,
+            ribbon: swatch.pink
         },
+        flash: swatch.cream,
         island:
         {
-            top: '#c4ecc9',
-            side: '#f7dcc0',
-            rim: '#efc6a6',
-            rock: '#d9d0ec',
-            tuft: '#8fd4a5',
-            pad: '#fff1c9',
-            padGlow: '#7fe9ff'
+            top: swatch.mint,
+            side: swatch.sand,
+            rim: deep.sand,
+            rock: deep.sand, // Warm, so rocks never look like the lilac scrap
+            tuft: deep.mint,
+            pad: swatch.cream,
+            padGlow: swatch.aqua
+        },
+        food:
+        {
+            body: swatch.peach,
+            cap: swatch.lilac,
+            glow: swatch.aqua
+        },
+        mess:
+        {
+            oil: swatch.ink,
+            scrap: swatch.lilac,
+            rust: swatch.peach
+        },
+        miniGame:
+        {
+            bolt: swatch.peach,
+            gear: swatch.ink // Dark, so hazards never read as prizes
         },
         day:
         {
@@ -33,7 +73,7 @@ export default {
             key: '#ffd7ae',
             hemiSky: '#fff1e6',
             hemiGround: '#e9c7d8',
-            rim: '#9fe9ff'
+            rim: swatch.aqua
         },
         // Lavender moonlight rather than navy, so the robot stays readable
         night:
@@ -44,9 +84,9 @@ export default {
             key: '#b8c4ff',
             hemiSky: '#a3a8ec',
             hemiGround: '#5c4f8a',
-            rim: '#9fe9ff'
+            rim: swatch.aqua
         },
-        blobShadow: '#5c4a70'
+        blobShadow: swatch.ink
     },
 
     // Lighting and post-processing

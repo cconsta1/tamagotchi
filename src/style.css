@@ -1,17 +1,23 @@
 @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Press+Start+2P&display=swap');
 
 :root {
+    /* Mirrors Config.palette.swatch; --ink stays darker for readable text */
     --ink: #2b2440;
     --muted: rgba(43, 36, 64, 0.62);
     --card: rgba(255, 252, 248, 0.86);
     --card-border: rgba(43, 36, 64, 0.08);
     --shadow: 0 14px 40px rgba(60, 40, 80, 0.14);
-    --peach: #ffb4a2;
+    --cream: #fff1c9;
+    --sand: #f7dcc0;
+    --peach: #ffc98f;
     --pink: #ff9fb8;
-    --lilac: #c9b5ff;
-    --mint: #9fe0c8;
-    --butter: #ffd98e;
+    --lilac: #d3c8f4;
+    --mint: #c4ecc9;
+    --aqua: #7fe9ff;
+    --plum: #4b3f66;
+    --mint-deep: #8fd4a5;
     --sky: #9fc4ff;
+    --sky-horizon: #ffe6d6;
     --pixel: 'Press Start 2P', monospace;
     --safe-top: env(safe-area-inset-top, 0px);
     --safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -28,7 +34,7 @@ body {
     height: 100%;
     overflow: hidden;
     color: var(--ink);
-    background: #ffe6d6;
+    background: var(--sky-horizon);
     -webkit-tap-highlight-color: transparent;
 }
 
@@ -194,10 +200,10 @@ button {
     transition: transform 0.4s ease, background 0.4s ease;
 }
 
-.stat[data-stat="fuel"] { --stat-color: #ffb36b; }
-.stat[data-stat="joy"] { --stat-color: #ff8fb1; }
-.stat[data-stat="shine"] { --stat-color: #8fd8f0; }
-.stat[data-stat="charge"] { --stat-color: #9fd88a; }
+.stat[data-stat="fuel"] { --stat-color: var(--peach); }
+.stat[data-stat="joy"] { --stat-color: var(--pink); }
+.stat[data-stat="shine"] { --stat-color: var(--aqua); }
+.stat[data-stat="charge"] { --stat-color: var(--mint-deep); }
 
 /* Low keeps the stat's own colour; the label turns a dark red that passes AA on the card */
 .stat.is-low {
@@ -492,7 +498,7 @@ button.icon-link {
 }
 
 .dock__button svg .accent {
-    fill: var(--butter);
+    fill: var(--peach);
 }
 
 .dock__button:hover:not(:disabled) {
@@ -550,7 +556,7 @@ button.icon-link {
 .mini-hud__score svg {
     width: 1rem;
     height: 1rem;
-    fill: #ffc34d;
+    fill: var(--peach);
 }
 
 .mini-hud__combo {
@@ -628,7 +634,7 @@ button.icon-link {
 .mini-end__badge {
     padding: 0.3rem 0.7rem;
     border-radius: 999px;
-    background: var(--butter);
+    background: var(--peach);
     font-family: var(--pixel);
     font-size: 0.5rem;
     letter-spacing: 0.1em;
