@@ -79,24 +79,30 @@ export default class Pet extends EventEmitter
     }
 
     // Soft dark disc that follows the pet, under the real shadow
+    // The radial falloff is computed into a DataTexture: world classes stay off the DOM
     setBlobShadow()
     {
-        const size = 128
-        const canvas = document.createElement('canvas')
-        canvas.width = size
-        canvas.height = size
-        const context = canvas.getContext('2d')
-        const gradient = context.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2)
-        gradient.addColorStop(0, 'rgba(255, 255, 255, 1)')
-        gradient.addColorStop(1, 'rgba(255, 255, 255, 0)')
-        context.fillStyle = gradient
-        context.fillRect(0, 0, size, size)
+        const size = 64
+        const data = new Uint8Array(size * size * 4)
+        for(let y = 0; y < size; y++)
+        {
+            for(let x = 0; x < size; x++)
+            {
+                const distance = Math.hypot(x + 0.5 - size / 2, y + 0.5 - size / 2) / (size / 2)
+                const value = Math.round(Math.max(0, 1 - distance) * 255)
+                data.fill(value, (y * size + x) * 4, (y * size + x) * 4 + 4)
+            }
+        }
+        const alphaMap = new THREE.DataTexture(data, size, size, THREE.RGBAFormat)
+        alphaMap.minFilter = THREE.LinearFilter
+        alphaMap.magFilter = THREE.LinearFilter
+        alphaMap.needsUpdate = true
 
         this.blobShadow = new THREE.Mesh(
             new THREE.PlaneGeometry(1, 1),
             new THREE.MeshBasicMaterial({
                 color: this.config.palette.blobShadow,
-                alphaMap: new THREE.CanvasTexture(canvas),
+                alphaMap,
                 transparent: true,
                 opacity: 0.35,
                 depthWrite: false

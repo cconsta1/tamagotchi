@@ -103,12 +103,11 @@ export default class Particles
     }
 
     // White shapes on a transparent canvas, tinted per particle
+    // An OffscreenCanvas keeps this world class off the DOM
     setTexture()
     {
         const cell = 64
-        const canvas = document.createElement('canvas')
-        canvas.width = cell * 4
-        canvas.height = cell * 2
+        const canvas = new OffscreenCanvas(cell * 4, cell * 2)
         const context = canvas.getContext('2d')
         context.fillStyle = '#ffffff'
         context.strokeStyle = '#ffffff'
