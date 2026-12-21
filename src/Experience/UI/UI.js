@@ -267,6 +267,7 @@ export default class UI extends EventEmitter
         }
         this.elements.dock.hidden = state === 'minigame'
         this.elements.hud.classList.toggle('is-minigame', state === 'minigame')
+        this.elements.hud.classList.toggle('is-dead', state === 'dead')
 
         if(state === 'egg' || state === 'hatching')
         {

@@ -178,7 +178,9 @@ button {
 .stat__meter {
     height: 12px;
     border-radius: 999px;
-    background: rgba(43, 36, 64, 0.08);
+    background: rgba(43, 36, 64, 0.1);
+    /* The outline keeps an empty meter visible as a slot, not a missing bar */
+    box-shadow: inset 0 0 0 1.5px rgba(43, 36, 64, 0.2);
     overflow: hidden;
 }
 
@@ -197,9 +199,33 @@ button {
 .stat[data-stat="shine"] { --stat-color: #8fd8f0; }
 .stat[data-stat="charge"] { --stat-color: #9fd88a; }
 
+/* Low keeps the stat's own colour; the label turns a dark red that passes AA on the card */
 .stat.is-low {
-    --stat-color: #ff6f7d;
-    color: #e0566a;
+    color: #b3263a;
+}
+
+.stat.is-low .stat__label::after {
+    content: ' !';
+}
+
+.stat.is-low .stat__meter {
+    box-shadow: inset 0 0 0 1.5px rgba(179, 38, 58, 0.55);
+}
+
+/* Powered down: the panel goes quiet and grey instead of four alarms */
+.hud.is-dead .stat {
+    color: var(--muted);
+    filter: grayscale(1);
+    opacity: 0.6;
+}
+
+.hud.is-dead .stat .stat__label::after {
+    content: none;
+}
+
+.hud.is-dead .stat .stat__icon,
+.hud.is-dead .stat .stat__fill {
+    animation: none;
 }
 
 /* Low: the icon wiggles and the meter breathes, asking for help */
