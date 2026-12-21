@@ -268,6 +268,8 @@ export default class GiftBox extends EventEmitter
         gsap.killTweensOf(this.group.scale)
         gsap.killTweensOf(this.shake)
         gsap.killTweensOf(this.lid)
+        gsap.killTweensOf(this.flash)
+        this.flash.intensity = 0
 
         this.state = 'idle'
         this.charge = 0
