@@ -200,21 +200,26 @@ export default class Environment
     applyDayNight()
     {
         const blend = this.dayNight.value
-        const mix = (target, key) => target.lerpColors(this.colors[key].day, this.colors[key].night, blend)
 
-        mix(this.sky.material.uniforms.uTopColor.value, 'skyTop')
-        mix(this.sky.material.uniforms.uHorizonColor.value, 'skyHorizon')
-        mix(this.sky.material.uniforms.uBottomColor.value, 'skyBottom')
-        mix(this.scene.fog.color, 'skyHorizon')
-        mix(this.keyLight.color, 'key')
-        mix(this.hemisphereLight.color, 'hemiSky')
-        mix(this.hemisphereLight.groundColor, 'hemiGround')
-        mix(this.rimLight.color, 'rim')
+        this.mixColor(this.sky.material.uniforms.uTopColor.value, 'skyTop', blend)
+        this.mixColor(this.sky.material.uniforms.uHorizonColor.value, 'skyHorizon', blend)
+        this.mixColor(this.sky.material.uniforms.uBottomColor.value, 'skyBottom', blend)
+        this.mixColor(this.scene.fog.color, 'skyHorizon', blend)
+        this.mixColor(this.keyLight.color, 'key', blend)
+        this.mixColor(this.hemisphereLight.color, 'hemiSky', blend)
+        this.mixColor(this.hemisphereLight.groundColor, 'hemiGround', blend)
+        this.mixColor(this.rimLight.color, 'rim', blend)
 
         this.keyLight.intensity = THREE.MathUtils.lerp(this.config.keyIntensity, this.config.nightKeyIntensity, blend)
         this.hemisphereLight.intensity = THREE.MathUtils.lerp(this.config.hemiIntensity, this.config.nightHemiIntensity, blend)
         this.rimLight.intensity = this.config.nightRimIntensity * blend
         this.scene.environmentIntensity = THREE.MathUtils.lerp(this.config.environmentIntensity, this.config.environmentIntensity * 0.3, blend)
+    }
+
+    // Runs every frame of the day/night tween, so a method rather than a closure
+    mixColor(target, key, blend)
+    {
+        target.lerpColors(this.colors[key].day, this.colors[key].night, blend)
     }
 
     // Lights off for bedtime, on again in the morning

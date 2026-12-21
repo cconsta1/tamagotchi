@@ -130,9 +130,16 @@ export default class Mess
         gsap.to(group.scale, { x: 1, y: 1, z: 1, duration: 0.5, ease: 'back.out(2.5)' })
     }
 
-    getHitboxes()
+    // Appends the hitboxes still tappable, without building new arrays
+    collectHitboxes(targets)
     {
-        return this.items.filter((item) => !item.wiping).map((item) => item.hitbox)
+        for(let i = 0; i < this.items.length; i++)
+        {
+            if(!this.items[i].wiping)
+            {
+                targets.push(this.items[i].hitbox)
+            }
+        }
     }
 
     // Squash flat, then vanish

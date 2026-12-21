@@ -356,11 +356,6 @@ export default class Pet extends EventEmitter
     /**
      * Behaviour
      */
-    isBusy()
-    {
-        return ['emote', 'sit', 'sleep', 'stand', 'dead', 'hidden', 'controlled'].includes(this.brain.activity)
-    }
-
     setIdle()
     {
         const range = this.config.pet.idleTime

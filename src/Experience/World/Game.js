@@ -728,24 +728,33 @@ export default class Game extends EventEmitter
     /**
      * Pointer interactions
      */
+    pushAll(target, list)
+    {
+        for(let i = 0; i < list.length; i++)
+        {
+            target.push(list[i])
+        }
+    }
+
     // What is under the pointer: the gift box, the pet, food or a mess
     pick()
     {
         const targets = this.targets
         targets.length = 0
 
+        // Runs on every pointer move: plain pushes, no spreads or new arrays
         if(this.giftBox.isTappable())
         {
-            targets.push(...this.giftBox.hitboxList)
+            this.pushAll(targets, this.giftBox.hitboxList)
         }
         else if(this.state === 'alive')
         {
-            targets.push(...this.pet.hitboxList)
+            this.pushAll(targets, this.pet.hitboxList)
             if(this.food.isAvailable())
             {
-                targets.push(...this.food.hitboxList)
+                this.pushAll(targets, this.food.hitboxList)
             }
-            targets.push(...this.mess.getHitboxes())
+            this.mess.collectHitboxes(targets)
         }
 
         const hit = this.pointer.raycast(targets)
