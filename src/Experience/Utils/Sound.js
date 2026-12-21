@@ -8,12 +8,13 @@ export default class Sound
     {
         this.experience = new Experience()
         this.resources = this.experience.resources
+        this.config = this.experience.config.sound
 
         // Setup
         this.context = null
         this.buffers = {}
         this.muted = false
-        this.volume = 0.8
+        this.volume = this.config.volume
 
         this.setSynths()
         this.setUnlock()
@@ -59,7 +60,17 @@ export default class Sound
         this.context = new AudioContext()
         this.master = this.context.createGain()
         this.master.gain.value = this.muted ? 0 : this.volume
-        this.master.connect(this.context.destination)
+
+        // A hard limiter after the master, so stacked square waves never clip
+        const { threshold, ratio, release } = this.config.limiter
+        this.limiter = this.context.createDynamicsCompressor()
+        this.limiter.threshold.value = threshold
+        this.limiter.knee.value = 0
+        this.limiter.ratio.value = ratio
+        this.limiter.attack.value = 0.002
+        this.limiter.release.value = release
+        this.master.connect(this.limiter)
+        this.limiter.connect(this.context.destination)
 
         // One second of white noise, shared by the noisy effects
         const length = this.context.sampleRate
@@ -105,25 +116,46 @@ export default class Sound
     /**
      * Building blocks
      */
-    // A tone that glides between frequencies with a quick attack and decay
-    tone({ type = 'sine', from, to = from, start = 0, duration = 0.15, volume = 0.3, output })
+    // A chiptune note: square or triangle, a click-free attack, a flat hold, a short release
+    note({ type = 'square', frequency, slide = frequency, start = 0, duration = 0.08, volume = 0.08, output })
     {
         const time = this.context.currentTime + start
         const oscillator = this.context.createOscillator()
         const gain = this.context.createGain()
 
         oscillator.type = type
-        oscillator.frequency.setValueAtTime(from, time)
-        oscillator.frequency.exponentialRampToValueAtTime(to, time + duration)
+        oscillator.frequency.setValueAtTime(frequency, time)
+        if(slide !== frequency)
+        {
+            oscillator.frequency.exponentialRampToValueAtTime(slide, time + duration)
+        }
 
-        gain.gain.setValueAtTime(0.0001, time)
-        gain.gain.exponentialRampToValueAtTime(volume, time + 0.01)
-        gain.gain.exponentialRampToValueAtTime(0.0001, time + duration)
+        const release = Math.min(0.04, duration * 0.4)
+        gain.gain.setValueAtTime(0, time)
+        gain.gain.linearRampToValueAtTime(volume, time + 0.004)
+        gain.gain.setValueAtTime(volume, time + duration - release)
+        gain.gain.linearRampToValueAtTime(0, time + duration)
 
         oscillator.connect(gain)
         gain.connect(output)
         oscillator.start(time)
-        oscillator.stop(time + duration + 0.02)
+        oscillator.stop(time + duration + 0.01)
+    }
+
+    // Notes in a row, step seconds apart; the last one can ring longer
+    melody({ type = 'square', notes, step = 0.08, start = 0, duration = step * 0.85, last = duration, volume = 0.08, pitch = 1, output })
+    {
+        for(let i = 0; i < notes.length; i++)
+        {
+            this.note({
+                type,
+                frequency: notes[i] * pitch,
+                start: start + i * step,
+                duration: i === notes.length - 1 ? last : duration,
+                volume,
+                output
+            })
+        }
     }
 
     // Filtered noise, for swooshes and puffs
@@ -152,72 +184,100 @@ export default class Sound
     }
 
     // The effects, each takes an output node and a pitch multiplier
+    // Chiptune palette: square for blips and jingles, triangle for soft and low parts,
+    // noise only for puffs and wipes. Note names in Hz: C5 523, E5 659, G5 784, C6 1047
     setSynths()
     {
         this.synths = {
+            // HUD keys: A moves the cursor, B confirms, C backs out
+            cursor: (output, pitch) =>
+            {
+                this.note({ frequency: 1568 * pitch, duration: 0.03, volume: 0.06, output })
+            },
+            confirm: (output, pitch) =>
+            {
+                this.melody({ notes: [1047, 1568], step: 0.045, last: 0.07, volume: 0.07, pitch, output })
+            },
+            back: (output, pitch) =>
+            {
+                this.melody({ notes: [784, 523], step: 0.045, last: 0.07, volume: 0.07, pitch, output })
+            },
             pop: (output, pitch) =>
             {
-                this.tone({ from: 420 * pitch, to: 1100 * pitch, duration: 0.09, volume: 0.4, output })
+                this.note({ frequency: 440 * pitch, slide: 1100 * pitch, duration: 0.07, volume: 0.08, output })
             },
             chirp: (output, pitch) =>
             {
-                this.tone({ type: 'triangle', from: 1100 * pitch, to: 1750 * pitch, duration: 0.07, volume: 0.25, output })
-                this.tone({ type: 'triangle', from: 1400 * pitch, to: 2300 * pitch, start: 0.08, duration: 0.09, volume: 0.25, output })
+                this.note({ type: 'triangle', frequency: 1100 * pitch, slide: 1750 * pitch, duration: 0.07, volume: 0.22, output })
+                this.note({ type: 'triangle', frequency: 1400 * pitch, slide: 2300 * pitch, start: 0.08, duration: 0.09, volume: 0.22, output })
             },
+            // Munch, munch, gulp
             eat: (output, pitch) =>
             {
-                const notes = [520, 430, 560]
-                notes.forEach((note, i) =>
-                {
-                    this.tone({ type: 'square', from: note * pitch, to: note * 0.8 * pitch, start: i * 0.09, duration: 0.07, volume: 0.09, output })
-                })
+                this.note({ frequency: 392 * pitch, slide: 330 * pitch, duration: 0.06, volume: 0.07, output })
+                this.note({ frequency: 392 * pitch, slide: 330 * pitch, start: 0.11, duration: 0.06, volume: 0.07, output })
+                this.note({ type: 'triangle', frequency: 660 * pitch, slide: 990 * pitch, start: 0.22, duration: 0.1, volume: 0.2, output })
             },
+            // A noise swipe with a rising square sparkle on top
             wipe: (output, pitch) =>
             {
-                this.hiss({ from: 1400 * pitch, to: 6000 * pitch, duration: 0.22, volume: 0.25, output })
+                this.hiss({ from: 1400 * pitch, to: 6000 * pitch, duration: 0.18, volume: 0.16, output })
+                this.melody({ notes: [1319, 1568, 2093], step: 0.04, start: 0.06, volume: 0.04, pitch, output })
             },
             plip: (output, pitch) =>
             {
-                this.tone({ from: 900 * pitch, to: 260 * pitch, duration: 0.1, volume: 0.3, output })
-                this.tone({ type: 'triangle', from: 520 * pitch, to: 380 * pitch, start: 0.11, duration: 0.07, volume: 0.15, output })
+                this.note({ type: 'triangle', frequency: 900 * pitch, slide: 260 * pitch, duration: 0.1, volume: 0.25, output })
+                this.note({ type: 'triangle', frequency: 520 * pitch, slide: 380 * pitch, start: 0.11, duration: 0.07, volume: 0.14, output })
             },
             coin: (output, pitch) =>
             {
-                this.tone({ type: 'square', from: 988 * pitch, duration: 0.07, volume: 0.1, output })
-                this.tone({ type: 'square', from: 1319 * pitch, start: 0.07, duration: 0.22, volume: 0.1, output })
+                this.note({ frequency: 988 * pitch, duration: 0.07, volume: 0.07, output })
+                this.note({ frequency: 1319 * pitch, start: 0.07, duration: 0.2, volume: 0.07, output })
             },
+            // Two falling steps, soft
             sad: (output, pitch) =>
             {
-                this.tone({ type: 'triangle', from: 520 * pitch, to: 260 * pitch, duration: 0.5, volume: 0.25, output })
-                this.tone({ type: 'triangle', from: 390 * pitch, to: 196 * pitch, start: 0.45, duration: 0.6, volume: 0.2, output })
+                this.note({ type: 'triangle', frequency: 494 * pitch, slide: 466 * pitch, duration: 0.22, volume: 0.22, output })
+                this.note({ type: 'triangle', frequency: 392 * pitch, slide: 349 * pitch, start: 0.26, duration: 0.4, volume: 0.22, output })
             },
             annoyed: (output, pitch) =>
             {
-                this.tone({ type: 'sawtooth', from: 180 * pitch, to: 150 * pitch, duration: 0.12, volume: 0.12, output })
-                this.tone({ type: 'sawtooth', from: 180 * pitch, to: 120 * pitch, start: 0.15, duration: 0.18, volume: 0.12, output })
+                this.note({ frequency: 180 * pitch, slide: 150 * pitch, duration: 0.1, volume: 0.06, output })
+                this.note({ frequency: 180 * pitch, slide: 120 * pitch, start: 0.14, duration: 0.16, volume: 0.06, output })
             },
             levelUp: (output, pitch) =>
             {
-                const notes = [523, 659, 784, 1047]
-                notes.forEach((note, i) =>
-                {
-                    this.tone({ type: 'triangle', from: note * pitch, start: i * 0.09, duration: i === 3 ? 0.45 : 0.12, volume: 0.25, output })
-                })
+                this.melody({ notes: [523, 659, 784, 1047, 784, 1047], step: 0.07, last: 0.3, volume: 0.07, pitch, output })
+                this.melody({ type: 'triangle', notes: [262, 392, 523], step: 0.14, last: 0.3, volume: 0.18, pitch, output })
+            },
+            // The classic attention call: three short beeps, then quiet
+            lowAlert: (output, pitch) =>
+            {
+                this.melody({ notes: [1568, 1568, 1568], step: 0.14, duration: 0.07, volume: 0.06, pitch, output })
+            },
+            // Slow descending minor line over a low triangle, ending on a long low note
+            death: (output, pitch) =>
+            {
+                this.melody({ notes: [784, 740, 698, 659, 523], step: 0.2, duration: 0.17, last: 0.6, volume: 0.06, pitch, output })
+                this.note({ type: 'triangle', frequency: 131 * pitch, slide: 98 * pitch, start: 0.8, duration: 0.7, volume: 0.22, output })
             },
             shake: (output, pitch) =>
             {
-                this.tone({ from: 160 * pitch, to: 70 * pitch, duration: 0.14, volume: 0.45, output })
-                this.hiss({ from: 900 * pitch, to: 400 * pitch, duration: 0.1, volume: 0.12, output })
+                this.note({ type: 'triangle', frequency: 160 * pitch, slide: 70 * pitch, duration: 0.14, volume: 0.35, output })
+                this.hiss({ from: 900 * pitch, to: 400 * pitch, duration: 0.1, volume: 0.1, output })
             },
+            // Pop at once, then a short fanfare timed to land with the robot's reveal
             hatch: (output, pitch) =>
             {
-                this.hiss({ from: 500 * pitch, to: 5000 * pitch, duration: 0.45, volume: 0.35, q: 0.8, output })
-                this.tone({ from: 300 * pitch, to: 1400 * pitch, duration: 0.35, volume: 0.3, output })
-                this.synths.levelUp(output, pitch * 1.2)
+                const reveal = this.experience.config.hatch.revealDelay
+                this.hiss({ from: 500 * pitch, to: 5000 * pitch, duration: 0.3, volume: 0.25, q: 0.8, output })
+                this.note({ frequency: 262 * pitch, slide: 1047 * pitch, duration: 0.2, volume: 0.06, output })
+                this.melody({ notes: [784, 1047, 1319, 1568], step: 0.07, start: reveal, last: 0.32, volume: 0.07, pitch, output })
+                this.melody({ type: 'triangle', notes: [262, 392], step: 0.14, start: reveal, last: 0.32, volume: 0.2, pitch, output })
             },
             whoosh: (output, pitch) =>
             {
-                this.hiss({ from: 300 * pitch, to: 1800 * pitch, duration: 0.35, volume: 0.2, q: 0.7, output })
+                this.hiss({ from: 300 * pitch, to: 1800 * pitch, duration: 0.35, volume: 0.16, q: 0.7, output })
             }
         }
     }

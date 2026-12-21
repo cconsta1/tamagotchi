@@ -204,6 +204,7 @@ export default {
         taps: 3, // Taps to crack the egg open, one seam segment each
         autoTapInterval: 0.45, // The Deploy button taps for you at this pace
         popHold: 0.25, // Held breath between the last tap and the pop
+        revealDelay: 0.3, // From the pop to the robot springing out; the hatch jingle lands on it
         eggHeight: 1.6, // Egg units: the whole egg is scaled by eggToRobot
         eggRadius: 0.62, // Widest point
         eggTaper: 0.12, // How much fuller the bottom is than the top
@@ -331,6 +332,14 @@ export default {
         target: [0, 1.2, 0],
         minDistance: 6,
         maxDistance: 18
+    },
+
+    // Chiptune sound, all synthesized
+    sound:
+    {
+        volume: 0.45, // Master, before the limiter
+        limiter: { threshold: - 6, ratio: 20, release: 0.12 }, // dB: keeps stacked squares from clipping
+        alertCooldown: 60 // Seconds before the low stat alert may beep again
     },
 
     // Log and speech bubble
