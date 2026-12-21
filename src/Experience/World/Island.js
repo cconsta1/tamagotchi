@@ -140,12 +140,14 @@ export default class Island
         this.chargingPad.position.set(4.4, 0, - 3.2)
         this.group.add(this.chargingPad)
 
-        // Pad
+        // Pad, its top kept so the pet can stand on it
+        this.padTop = 0.16
+        this.padRadius = 1.1
         const pad = new THREE.Mesh(
-            new THREE.CylinderGeometry(1.1, 1.25, 0.16, 40),
+            new THREE.CylinderGeometry(this.padRadius, 1.25, this.padTop, 40),
             this.environment.createToonMaterial({ color: this.palette.pad })
         )
-        pad.position.y = 0.08
+        pad.position.y = this.padTop * 0.5
         pad.castShadow = true
         pad.receiveShadow = true
         this.outline.add(pad)
@@ -172,5 +174,13 @@ export default class Island
         bolt.position.y = 0.17
         bolt.scale.setScalar(1.4)
         this.chargingPad.add(bolt)
+    }
+
+    // Ground height under a point: the grass is at 0, the charging pad stands proud of it
+    getFloorHeight(x, z)
+    {
+        const pad = this.chargingPad.position
+        const inside = Math.hypot(x - pad.x, z - pad.z) < this.padRadius
+        return inside ? this.padTop : 0
     }
 }

@@ -41,6 +41,7 @@ export default class Pet extends EventEmitter
         this.setFace()
         this.setAnimation()
         this.setHead()
+        this.setGrounding()
         this.setHitboxes()
         this.setBrain()
     }
@@ -226,6 +227,50 @@ export default class Pet extends EventEmitter
         }
     }
 
+    // Walking and Running swing the feet below the clip's floor line, and the pad stands
+    // above the grass: the robot is lifted each frame just enough that no sole sinks in.
+    // The feet are rigid meshes with 64 vertices each, cheap to scan
+    setGrounding()
+    {
+        this.feet = []
+        for(const name of ['FootL_1', 'FootR_1'])
+        {
+            const foot = this.model.getObjectByName(name)
+            if(foot)
+            {
+                this.feet.push(foot)
+            }
+        }
+        this.floor = 0
+    }
+
+    updateGrounding(delta)
+    {
+        // Step up onto the pad smoothly instead of popping
+        const target = this.island.getFloorHeight(this.model.position.x, this.model.position.z)
+        this.floor += (target - this.floor) * (1 - Math.exp(- delta * this.config.pet.floorSharpness))
+
+        const vector = this.temp.vector
+        let lowest = Infinity
+        for(const foot of this.feet)
+        {
+            const position = foot.geometry.attributes.position
+            for(let i = 0; i < position.count; i++)
+            {
+                vector.fromBufferAttribute(position, i).applyMatrix4(foot.matrixWorld)
+                lowest = Math.min(lowest, vector.y)
+            }
+        }
+        if(lowest === Infinity)
+        {
+            return
+        }
+
+        // Relative to the model's origin, so last frame's lift is not counted twice
+        const sole = lowest - this.model.position.y
+        this.model.position.y = this.floor + Math.max(0, - sole)
+    }
+
     // Invisible shapes for clicks: a sphere that follows the head bone, a cylinder for the body
     // Sizes are in model units (the robot is 4.4 units tall at scale 1)
     setHitboxes()
@@ -331,6 +376,7 @@ export default class Pet extends EventEmitter
         this.brain.activity = 'hidden'
         this.model.position.set(0, 0, 0)
         this.model.rotation.set(0, 0, 0)
+        this.floor = 0
     }
 
     // The authored Death clip pulls the head and limbs off the body,
@@ -684,6 +730,7 @@ export default class Pet extends EventEmitter
         this.headAnchor.position.set(this.temp.vector.x, this.temp.vector.y + 2.2, this.temp.vector.z)
 
         this.blobShadow.position.x = this.model.position.x
+        this.blobShadow.position.y = this.floor + 0.015
         this.blobShadow.position.z = this.model.position.z
         this.blobShadow.scale.setScalar(this.baseScale * this.config.pet.blobShadowSize)
     }
@@ -702,6 +749,7 @@ export default class Pet extends EventEmitter
         this.animation.mixer.update(delta)
         this.updateScale()
         this.model.updateMatrixWorld()
+        this.updateGrounding(delta)
         this.updateHeadLook(delta)
         this.updateExpression(delta)
         this.updateAttachments()

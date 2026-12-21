@@ -314,6 +314,7 @@ export default {
         deadTint: 0.75, // How far the colours go toward the dead grey
         deadDroop: 0.55, // Radians the head hangs forward
         blobShadowSize: 2, // Times the stage scale
+        floorSharpness: 10, // How fast the feet follow a step up onto the pad
         blobShadowOpacity: 0.22
     },
 
