@@ -131,11 +131,37 @@ export default class GiftBox extends EventEmitter
         this.lid.quaternion = new THREE.Quaternion()
     }
 
-    // Short bright light when the box bursts
+    // Short bright burst when the box opens: an additive sprite that blooms, not a light,
+    // so no material pays for an extra light every frame
     setFlash()
     {
-        this.flash = new THREE.PointLight('#fff2d9', 0, 14, 1.5)
-        this.flash.position.set(0, 1.3, 0)
+        const size = 64
+        const data = new Uint8Array(size * size * 4)
+        for(let y = 0; y < size; y++)
+        {
+            for(let x = 0; x < size; x++)
+            {
+                const distance = Math.hypot(x + 0.5 - size / 2, y + 0.5 - size / 2) / (size / 2)
+                const value = Math.round(Math.pow(Math.max(0, 1 - distance), 2) * 255)
+                data.fill(value, (y * size + x) * 4, (y * size + x) * 4 + 4)
+            }
+        }
+        const alphaMap = new THREE.DataTexture(data, size, size, THREE.RGBAFormat)
+        alphaMap.minFilter = THREE.LinearFilter
+        alphaMap.magFilter = THREE.LinearFilter
+        alphaMap.needsUpdate = true
+
+        this.flash = new THREE.Sprite(new THREE.SpriteMaterial({
+            color: new THREE.Color(this.config.palette.flash).multiplyScalar(this.config.render.glow),
+            alphaMap,
+            transparent: true,
+            opacity: 0,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+        }))
+        this.flash.position.copy(this.topPoint)
+        this.flash.scale.setScalar(5)
+        this.flash.visible = false
         this.scene.add(this.flash)
     }
 
@@ -222,13 +248,20 @@ export default class GiftBox extends EventEmitter
         gsap.fromTo(this.lid, { lift: 0, spin: 0 }, { lift: 28, spin: Math.PI * 3, duration: 0.9, ease: 'power2.out' })
 
         // Flash
-        gsap.timeline()
-            .to(this.flash, { intensity: 60, duration: 0.08, ease: 'power2.out' })
-            .to(this.flash, { intensity: 0, duration: 0.7, ease: 'power2.in' })
+        this.flash.visible = true
+        gsap.timeline({ onComplete: () => this.hideFlash() })
+            .to(this.flash.material, { opacity: 1, duration: 0.08, ease: 'power2.out' })
+            .to(this.flash.material, { opacity: 0, duration: 0.7, ease: 'power2.in' })
 
         this.particles.emit('confetti', this.topPoint, 90)
         this.particles.emit('sparkles', this.topPoint, 30)
         this.trigger('open')
+    }
+
+    hideFlash()
+    {
+        this.flash.material.opacity = 0
+        this.flash.visible = false
     }
 
     // Unfolded: shrink the petals away
@@ -268,8 +301,8 @@ export default class GiftBox extends EventEmitter
         gsap.killTweensOf(this.group.scale)
         gsap.killTweensOf(this.shake)
         gsap.killTweensOf(this.lid)
-        gsap.killTweensOf(this.flash)
-        this.flash.intensity = 0
+        gsap.killTweensOf(this.flash.material)
+        this.hideFlash()
 
         this.state = 'idle'
         this.charge = 0

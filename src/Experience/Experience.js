@@ -90,7 +90,7 @@ export default class Experience
         // Traverse the whole scene
         this.scene.traverse((child) =>
         {
-            if(child.isMesh || child.isPoints)
+            if(child.isMesh || child.isPoints || child.isSprite)
             {
                 child.geometry.dispose()
 
