@@ -32,10 +32,15 @@ export default {
             Black: swatch.ink
         },
         robotDead: '#9d97ad', // Powered down grey, blended over the robot colours
-        giftBox:
+        egg:
         {
-            box: swatch.lilac,
-            ribbon: swatch.pink
+            top: swatch.cream,
+            bottom: swatch.lilac,
+            seam: swatch.pink,
+            crack: swatch.aqua, // Emissive, pushed by render.glow so it blooms
+            screen: swatch.ink,
+            heart: swatch.pink,
+            nest: deep.sand
         },
         flash: swatch.cream,
         island:
@@ -196,9 +201,18 @@ export default {
     // Hatching
     hatch:
     {
-        taps: 3, // Taps to charge the box open
-        boxScale: 0.2, // Gift box model scale
-        autoTapInterval: 0.45 // The Deploy button taps for you at this pace
+        taps: 3, // Taps to crack the egg open, one seam segment each
+        autoTapInterval: 0.45, // The Deploy button taps for you at this pace
+        popHold: 0.25, // Held breath between the last tap and the pop
+        eggHeight: 1.6,
+        eggRadius: 0.62, // Widest point
+        eggTaper: 0.12, // How much fuller the bottom is than the top
+        seamHeight: 0.82, // Where the two halves split
+        seamWidth: 0.12,
+        seamTeeth: 9,
+        screenHeight: 1.12, // Centre of the LCD window
+        nestRadius: 0.48,
+        nestTube: 0.12
     },
 
     // Bolt Catch mini-game

@@ -8,11 +8,6 @@ export default [
         type: 'gltfModel',
         path: 'models/RobotExpressive/RobotExpressive.glb'
     },
-    {
-        name: 'giftBoxModel',
-        type: 'gltfModel',
-        path: 'models/GiftBox/gift_loot_box_thing_wip.glb'
-    },
 
     // Sounds
     { name: 'pop', type: 'audio', path: 'sounds/pop.wav' },

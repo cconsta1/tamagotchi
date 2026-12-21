@@ -1,6 +1,6 @@
 # Neo Pet Lab: a 3D Tamagotchi
 
-A tiny robot pet on a floating pastel island, built with [three.js](https://threejs.org) for the Three.js Journey Challenge #016. Tap the gift box to hatch it. Then feed it, play with it, keep it clean, put it to bed, and watch it grow from baby to kid to adult.
+A tiny robot pet on a floating pastel island, built with [three.js](https://threejs.org) for the Three.js Journey Challenge #016. Tap the egg to hatch it. Then feed it, play with it, keep it clean, put it to bed, and watch it grow from baby to kid to adult.
 
 ## Run it
 
@@ -16,7 +16,7 @@ The build uses relative paths (`base: './'`), so you can host `dist/` from any f
 
 ## How to play
 
-1. **Hatch:** tap the gift box three times. Each tap shakes it harder, and the third one bursts it open. **Deploy egg** does the same taps for you.
+1. **Hatch:** tap the egg three times. Each tap shakes it harder and cracks one more stretch of its seam, and the third one pops it open. **Deploy egg** does the same taps for you.
 2. **Look after four stats.** They drain over time, and a low stat wiggles red in the HUD.
    - **Fuel:** feed it.
    - **Joy:** play with it, or pet it.
@@ -56,7 +56,7 @@ Add `#debug` to the URL, for example `http://localhost:5173/#debug`. The panel h
 - **Game:** stat sliders, care and age, a time-scale speed-up, plus hatch, evolve, spawn mess, kill and reset-save buttons.
 - **Bolt Catch:** every tuning value, plus start round, end round and reset best.
 - **Pet:** play any animation clip.
-- **Gift box:** tap and auto-open buttons.
+- **Egg:** tap and auto-open buttons.
 - **Camera:** dolly, shake and a reduced-motion toggle.
 - **Sound:** master volume and a button to audition every effect.
 - **Renderer:** tone mapping, exposure, post-processing and bloom.
@@ -84,7 +84,7 @@ src/
     World/
       World.js              builds the world once resources are loaded
       Game.js               state machine: egg, hatching, alive, minigame, dead
-      Environment.js, Island.js, GiftBox.js
+      Environment.js, Island.js, Egg.js
       Pet/Pet.js            the robot: animations, face, head look, walking
       Pet/PetState.js       the simulation, pure JS and unit tested
       Items/Food.js, Items/Mess.js
@@ -97,7 +97,6 @@ Every sound is synthesized with Web Audio. To use a recorded sound instead, set 
 ## Credits
 
 - **Robot:** [RobotExpressive](https://github.com/mrdoob/three.js/tree/dev/examples/models/gltf/RobotExpressive) by [Tomás Laulhé](https://www.patreon.com/quaternius), modified by [Don McCurdy](https://donmccurdy.com/), CC0.
-- **Gift box:** ["gift loot box thing wip"](https://sketchfab.com/3d-models/gift-loot-box-thing-wip-d634252e1a254057ad8861b6e7786f1f) by [Damco](https://sketchfab.com/jondameron5), licensed [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/). It is recoloured to pastels in a shader, and its lid flies off.
 - **Libraries:** [three.js](https://threejs.org), [GSAP](https://gsap.com), [lil-gui](https://lil-gui.georgealways.com), [Vite](https://vite.dev).
 - **Fonts:** [Space Grotesk](https://fonts.google.com/specimen/Space+Grotesk) and [Press Start 2P](https://fonts.google.com/specimen/Press+Start+2P) from Google Fonts.
 

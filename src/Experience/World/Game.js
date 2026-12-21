@@ -35,7 +35,7 @@ export default class Game extends EventEmitter
         this.world = this.experience.world
         this.environment = this.world.environment
         this.island = this.world.island
-        this.giftBox = this.world.giftBox
+        this.egg = this.world.egg
         this.pet = this.world.pet
         this.mess = this.world.mess
         this.food = this.world.food
@@ -44,7 +44,7 @@ export default class Game extends EventEmitter
         // Setup
         this.state = 'egg'
         this.sleep = 'awake' // awake, bedtime, asleep
-        this.lastMessage = 'Tap the gift box to wake your bot!'
+        this.lastMessage = 'Tap the egg to hatch your bot!'
         this.timeScale = 1
         this.saveTimer = this.config.storage.interval
         this.zzzTimer = 0
@@ -61,7 +61,7 @@ export default class Game extends EventEmitter
         this.petState = new PetState(this.config)
 
         this.setUIEvents()
-        this.setGiftBoxEvents()
+        this.setEggEvents()
         this.setPetEvents()
         this.setFoodEvents()
         this.setPetStateEvents()
@@ -84,10 +84,10 @@ export default class Game extends EventEmitter
         })
     }
 
-    // Tap, tap, tap: the box shakes harder, bursts, and the robot pops out
-    setGiftBoxEvents()
+    // Tap, tap, tap: the egg shakes harder, cracks, pops, and the robot comes out
+    setEggEvents()
     {
-        this.giftBox.on('charge.game', (charge, taps) =>
+        this.egg.on('charge.game', (charge, taps) =>
         {
             if(this.state === 'egg')
             {
@@ -96,31 +96,32 @@ export default class Game extends EventEmitter
 
             const strength = charge / taps
             this.sound.play('shake', { pitch: 1 + strength * 0.5 })
+            this.sound.play('chirp', { pitch: 0.8 + strength * 0.4, volume: 0.6 })
             this.camera.shake(0.04 + strength * 0.08)
             this.say(CHARGE_LINES[Math.min(charge, CHARGE_LINES.length) - 1])
         })
 
-        this.giftBox.on('open.game', () =>
+        this.egg.on('open.game', () =>
         {
             this.clearHover()
             this.sound.play('hatch')
             this.camera.dollyIn(0.25, 1.8)
 
-            // A beat for the lid to clear, then pop out with an overshoot
+            // A beat for the top half to clear, then pop out with an overshoot (a plain fade-in for reduced motion)
             this.hatchCall = gsap.delayedCall(0.3, () =>
             {
                 this.hatchCall = null
                 this.petState.reset()
                 this.pet.setStageScale(0.01)
                 this.pet.spawn()
-                this.pet.setStageScale(this.petState.getStage().scale, true, 'back.out(3)')
+                this.pet.setStageScale(this.petState.getStage().scale, true, this.egg.reducedMotion ? 'sine.out' : 'back.out(3)')
                 this.pet.playEmote('Wave', this.camera.instance.position)
                 this.petState.startle(1)
-                this.particles.emit('hearts', this.giftBox.topPoint, 8)
+                this.particles.emit('hearts', this.egg.topPoint, 8)
             })
         })
 
-        this.giftBox.on('hatched.game', () =>
+        this.egg.on('hatched.game', () =>
         {
             this.hatch()
         })
@@ -233,9 +234,9 @@ export default class Game extends EventEmitter
                 return
             }
 
-            if(hit.kind === 'giftBox')
+            if(hit.kind === 'egg')
             {
-                this.giftBox.tap()
+                this.egg.tap()
             }
             else if(hit.kind === 'pet')
             {
@@ -271,10 +272,10 @@ export default class Game extends EventEmitter
             return
         }
 
-        // Skip the box, bring the pet straight back (awake)
+        // Skip the egg, bring the pet straight back (awake)
         this.petState.load(save)
         this.petState.setSleeping(false)
-        this.giftBox.skip()
+        this.egg.skip()
         this.pet.spawn()
         this.pet.setStageScale(this.petState.getStage().scale)
 
@@ -322,7 +323,7 @@ export default class Game extends EventEmitter
 
         // Events
         const actions = {
-            hatch: () => this.giftBox.autoOpen(),
+            hatch: () => this.egg.autoOpen(),
             evolve: () => this.petState.evolve(),
             spawnMess: () => this.mess.spawn(this.pet.model.position),
             kill: () => this.petState.die(),
@@ -378,7 +379,7 @@ export default class Game extends EventEmitter
     {
         if(name === 'deploy')
         {
-            this.giftBox.autoOpen()
+            this.egg.autoOpen()
             return
         }
 
@@ -736,16 +737,16 @@ export default class Game extends EventEmitter
         }
     }
 
-    // What is under the pointer: the gift box, the pet, food or a mess
+    // What is under the pointer: the egg, the pet, food or a mess
     pick()
     {
         const targets = this.targets
         targets.length = 0
 
         // Runs on every pointer move: plain pushes, no spreads or new arrays
-        if(this.giftBox.isTappable())
+        if(this.egg.isTappable())
         {
-            this.pushAll(targets, this.giftBox.hitboxList)
+            this.pushAll(targets, this.egg.hitboxList)
         }
         else if(this.state === 'alive')
         {
@@ -764,9 +765,9 @@ export default class Game extends EventEmitter
         }
 
         const object = hit.object
-        if(object === this.giftBox.hitbox)
+        if(object === this.egg.hitbox)
         {
-            return { kind: 'giftBox' }
+            return { kind: 'egg' }
         }
         if(object.userData.part)
         {
@@ -814,9 +815,9 @@ export default class Game extends EventEmitter
             return
         }
 
-        if(hit.kind === 'giftBox')
+        if(hit.kind === 'egg')
         {
-            this.giftBox.setHovered(hovered)
+            this.egg.setHovered(hovered)
         }
         else if(hit.kind === 'pet')
         {
@@ -942,7 +943,7 @@ export default class Game extends EventEmitter
     /**
      * Life cycle
      */
-    // The box is gone: the robot is ours
+    // The egg is gone: the robot is ours
     hatch()
     {
         this.mess.clearAll()
@@ -995,7 +996,7 @@ export default class Game extends EventEmitter
         this.save()
     }
 
-    // Back to a fresh gift box
+    // Back to a fresh egg
     reboot()
     {
         this.hatchCall?.kill()
@@ -1009,11 +1010,11 @@ export default class Game extends EventEmitter
         this.food.clear()
         this.petState.reset()
         this.pet.hide()
-        this.giftBox.reset()
+        this.egg.reset()
         this.sound.play('pop', { pitch: 0.7 })
         this.setState('egg')
         this.trigger('stageChange', [this.petState.getStage().name])
-        this.say('Fresh gift delivered. Tap it to wake your bot!')
+        this.say('A fresh egg! Tap it to hatch your bot.')
         this.save()
     }
 
@@ -1115,9 +1116,9 @@ export default class Game extends EventEmitter
         this.destroyBoltCatch()
         this.ui.off('action.game')
         this.ui.off('steer.game')
-        this.giftBox.off('charge.game')
-        this.giftBox.off('open.game')
-        this.giftBox.off('hatched.game')
+        this.egg.off('charge.game')
+        this.egg.off('open.game')
+        this.egg.off('hatched.game')
         this.pet.off('arrive.game')
         this.pet.off('asleep.game')
         this.food.off('landed.game')

@@ -35,6 +35,11 @@ const PRESETS = {
         cell: CELLS.bolt, colors: ['cream', 'aqua'], brightness: 2.6,
         size: [0.5, 0.75], life: [0.6, 0.9], speed: [1.5, 2.5], spread: 1, up: 1,
         gravity: 2, drag: 2, spin: 3, offset: 0.2
+    },
+    smoke: {
+        cell: CELLS.dust, colors: ['lilac', 'cream'], brightness: 0.9,
+        size: [0.25, 0.4], life: [0.9, 1.3], speed: [0.1, 0.3], spread: 0.4, up: 1,
+        gravity: - 0.6, drag: 1, spin: 0, offset: 0.05, grow: 2.2, sway: 0.3
     }
 }
 
