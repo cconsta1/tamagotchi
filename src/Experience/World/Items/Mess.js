@@ -52,18 +52,18 @@ export default class Mess extends EventEmitter
         }
     }
 
-    // A free spot in a ring around a centre: on the island, clear of the pad, other cells and what to avoid
-    findSpot(center, near, far, avoid)
+    // A free spot in an arc around a centre: on the island, clear of the pad and other cells.
+    // The arc is centred on heading and spreads by arc radians to each side
+    findSpot(center, near, far, heading, arc)
     {
         for(let attempt = 0; attempt < this.config.maxAttempts; attempt++)
         {
-            const angle = Math.random() * Math.PI * 2
+            const angle = heading + (Math.random() * 2 - 1) * arc
             const distance = near + Math.sqrt(Math.random()) * (far - near)
-            this.position.set(center.x + Math.cos(angle) * distance, 0, center.z + Math.sin(angle) * distance)
+            this.position.set(center.x + Math.sin(angle) * distance, 0, center.z + Math.cos(angle) * distance)
 
             let free = this.position.length() < this.island.walkRadius
                 && this.position.distanceTo(this.island.chargingPad.position) > 1.8
-                && !(avoid && this.position.distanceTo(avoid) < this.config.minPetDistance)
             for(let i = 0; free && i < this.items.length; i++)
             {
                 free = this.items[i].group.position.distanceTo(this.position) > this.config.minSpacing
@@ -76,45 +76,37 @@ export default class Mess extends EventEmitter
         return null
     }
 
-    // The timer's cell: anywhere on the island, away from the pet
-    spawn(avoid)
-    {
-        if(this.items.length >= this.config.max)
-        {
-            return
-        }
-
-        const spot = this.findSpot(this.origin, 0, this.island.walkRadius, avoid)
-        if(spot)
-        {
-            this.add(spot)
-        }
-    }
-
     // A meal went in, a spent cell comes out a little later
     queueDigest()
     {
         this.digest.push(this.config.digestDelay)
     }
 
-    // Beside the robot, or anywhere free if it stands in a crowded corner
-    dropBeside(position)
+    // Every cell comes out of the robot: it pops from its hip and lands just behind it,
+    // or anywhere around it if behind is blocked. False when there is no room at all
+    dropFrom(robot)
     {
         if(this.items.length >= this.config.max)
         {
-            return
+            return true
         }
 
+        const position = robot.position
+        const behind = robot.rotation.y + Math.PI
         const distance = this.config.dropDistance
-        const spot = this.findSpot(position, distance * 0.8, distance * 1.3, null)
-            ?? this.findSpot(this.origin, 0, this.island.walkRadius, position)
-        if(spot)
+        const spot = this.findSpot(position, distance * 0.8, distance * 1.3, behind, 0.6)
+            ?? this.findSpot(position, distance, distance * 2, behind, Math.PI)
+        if(!spot)
         {
-            this.add(spot)
+            return false
         }
+
+        this.origin.set(position.x, position.y + this.config.launchHeight * robot.scale.y, position.z)
+        this.add(spot, this.origin)
+        return true
     }
 
-    add(position)
+    add(position, origin)
     {
         const group = new THREE.Group()
         group.position.copy(position)
@@ -154,11 +146,15 @@ export default class Mess extends EventEmitter
         this.items.push(item)
         this.scene.add(group)
 
-        // Drop and bounce in
+        // Pop out of the robot, arc up a little, then bounce on the grass
+        const { x, z } = position
         group.scale.setScalar(0.01)
-        group.position.y = this.config.dropHeight
+        group.position.copy(origin)
         gsap.to(group.scale, { x: 1, y: 1, z: 1, duration: 0.3, ease: 'back.out(2)' })
-        gsap.to(group.position, { y: 0, duration: 0.7, ease: 'bounce.out' })
+        gsap.to(group.position, { x, z, duration: 0.6, ease: 'power1.out' })
+        gsap.timeline()
+            .to(group.position, { y: origin.y + this.config.launchLift, duration: 0.16, ease: 'power2.out' })
+            .to(group.position, { y: 0, duration: 0.55, ease: 'bounce.out' })
 
         this.trigger('drop', [item])
         this.trigger('change', [this.items.length])
@@ -251,17 +247,24 @@ export default class Mess extends EventEmitter
     }
 
     // Simulation time, only while the pet is out and about
-    tick(delta, petPosition)
+    tick(delta, robot)
     {
-        // Each digested meal ends in a cell beside the robot (swap-remove, no new arrays)
+        // Each digested meal ends in a cell behind the robot (swap-remove, no new arrays)
+        // No room around it: hold the cell and try again shortly
         for(let i = this.digest.length - 1; i >= 0; i--)
         {
             this.digest[i] -= delta
             if(this.digest[i] <= 0)
             {
-                this.digest[i] = this.digest[this.digest.length - 1]
-                this.digest.pop()
-                this.dropBeside(petPosition)
+                if(this.dropFrom(robot))
+                {
+                    this.digest[i] = this.digest[this.digest.length - 1]
+                    this.digest.pop()
+                }
+                else
+                {
+                    this.digest[i] = this.config.retryDelay
+                }
             }
         }
 
@@ -269,8 +272,7 @@ export default class Mess extends EventEmitter
         this.timer -= delta
         if(this.timer <= 0)
         {
-            this.timer = this.config.spawnInterval
-            this.spawn(petPosition)
+            this.timer = this.dropFrom(robot) ? this.config.spawnInterval : this.config.retryDelay
         }
     }
 

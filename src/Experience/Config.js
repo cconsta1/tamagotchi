@@ -256,14 +256,15 @@ export default {
     {
         spawnInterval: 18, // Simulation seconds
         digestDelay: 6, // Simulation seconds from a meal to its spent cell
-        dropDistance: 1.4, // From the robot
-        dropHeight: 2.2,
+        dropDistance: 1.4, // Behind the robot
+        launchHeight: 2, // Robot model units: the cell pops out at its hip
+        launchLift: 0.5, // Extra hop before it falls
+        retryDelay: 2, // Simulation seconds before trying again when there is no room
         smokeInterval: 1.5,
         wobbleInterval: 0.5,
         max: 6,
         wipeShine: 12, // Shine per mess wiped by hand
         minSpacing: 1.3,
-        minPetDistance: 2,
         maxAttempts: 12
     },
 

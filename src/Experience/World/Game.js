@@ -349,7 +349,7 @@ export default class Game extends EventEmitter
         const actions = {
             hatch: () => this.egg.autoOpen(),
             evolve: () => this.petState.evolve(),
-            spawnMess: () => this.mess.spawn(this.pet.model.position),
+            spawnMess: () => this.mess.dropFrom(this.pet.model),
             kill: () => this.petState.die(),
             resetSave: () =>
             {
@@ -1114,7 +1114,7 @@ export default class Game extends EventEmitter
         if(this.state === 'alive')
         {
             this.petState.update(simDelta, this.mess.items.length)
-            this.mess.tick(simDelta, this.pet.model.position)
+            this.mess.tick(simDelta, this.pet.model)
             this.updateSleep(delta)
         }
         else if(this.state === 'minigame')
