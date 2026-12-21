@@ -106,7 +106,7 @@ export default class Game extends EventEmitter
         {
             this.clearHover()
             this.sound.play('hatch')
-            this.camera.dollyIn(0.25, 1.8)
+            this.camera.dollyIn(0.18, 1.8) // Gentler than before: the egg is robot-sized now, keep its top in frame on portrait
 
             // A beat for the top half to clear, then pop out with an overshoot (a plain fade-in for reduced motion)
             this.hatchCall = gsap.delayedCall(0.3, () =>

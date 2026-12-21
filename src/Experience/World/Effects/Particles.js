@@ -301,7 +301,8 @@ export default class Particles
     }
 
     // Spawn count particles of a preset at a position, reusing the oldest slots
-    emit(name, position, count = 12)
+    // Spread widens the scatter and outward speed for bigger emitters, like the egg
+    emit(name, position, count = 12, spread = 1)
     {
         const preset = this.presets[name]
         const random = (range) => range[0] + Math.random() * (range[1] - range[0])
@@ -313,14 +314,14 @@ export default class Particles
             this.cursor = (this.cursor + 1) % this.count
 
             // Position, slightly scattered
-            this.attributes.position.array[i3 + 0] = position.x + (Math.random() - 0.5) * preset.offset * 2
-            this.attributes.position.array[i3 + 1] = position.y + (Math.random() - 0.5) * preset.offset
-            this.attributes.position.array[i3 + 2] = position.z + (Math.random() - 0.5) * preset.offset * 2
+            this.attributes.position.array[i3 + 0] = position.x + (Math.random() - 0.5) * preset.offset * spread * 2
+            this.attributes.position.array[i3 + 1] = position.y + (Math.random() - 0.5) * preset.offset * spread
+            this.attributes.position.array[i3 + 2] = position.z + (Math.random() - 0.5) * preset.offset * spread * 2
 
             // Velocity: outward in a cone, plus some lift
             const angle = Math.random() * Math.PI * 2
             const speed = random(preset.speed)
-            const outward = preset.spread * speed
+            const outward = preset.spread * speed * spread
             this.data.velocity[i3 + 0] = Math.cos(angle) * outward * Math.random()
             this.data.velocity[i3 + 1] = preset.up * speed * (0.6 + Math.random() * 0.4)
             this.data.velocity[i3 + 2] = Math.sin(angle) * outward * Math.random()

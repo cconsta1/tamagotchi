@@ -34,14 +34,16 @@ export default class Egg extends EventEmitter
         this.environment = this.experience.world.environment
         this.outline = this.experience.world.outline
         this.particles = this.experience.world.particles
+        this.pet = this.experience.world.pet
 
         // Setup
         this.state = 'idle'
         this.charge = 0
         this.shake = { angle: 0, squash: 0, hover: 0 }
         this.calls = [] // Pending delayed taps and open, killed on reset
-        this.topPoint = new THREE.Vector3(0, this.hatchConfig.eggHeight, 0)
-        this.seamPoint = new THREE.Vector3(0, this.hatchConfig.seamHeight, 0)
+        this.size = 1 // World units per egg unit, set from the robot in setSize()
+        this.topPoint = new THREE.Vector3()
+        this.seamPoint = new THREE.Vector3()
 
         // Debug
         if(this.debug.active)
@@ -58,6 +60,7 @@ export default class Egg extends EventEmitter
         this.setNest()
         this.setFlash()
         this.setHitbox()
+        this.setSize()
     }
 
     // Read live, so the debug toggle works too
@@ -296,8 +299,6 @@ export default class Egg extends EventEmitter
             blending: THREE.AdditiveBlending,
             depthWrite: false
         }))
-        this.flash.position.copy(this.seamPoint)
-        this.flash.scale.setScalar(5)
         this.flash.visible = false
         this.scene.add(this.flash)
     }
@@ -309,6 +310,38 @@ export default class Egg extends EventEmitter
         this.hitbox.position.y = height * 0.5
         this.pivot.add(this.hitbox)
         this.hitboxList = [this.hitbox]
+    }
+
+    // The egg is modelled in its own units and scaled as one group, so the shell, seam, LCD,
+    // nest, hitbox and the flying halves all stay in proportion. It is sized from the robot's
+    // measured height so the baby plausibly fits inside
+    setSize()
+    {
+        this.applySize()
+
+        if(this.debug.active)
+        {
+            this.debugFolder.add(this.hatchConfig, 'eggToRobot').min(0.8).max(2).step(0.01).name('scale × robot').onChange(() => this.applySize())
+        }
+    }
+
+    applySize()
+    {
+        const { eggHeight, seamHeight, eggToRobot } = this.hatchConfig
+        const babyHeight = this.pet.height * this.config.stages[0].scale
+        this.size = eggToRobot * babyHeight / eggHeight
+
+        // Points in world units, for particles and the hatch hearts
+        this.topPoint.set(0, eggHeight * this.size, 0)
+        this.seamPoint.set(0, seamHeight * this.size, 0)
+        this.flash.position.copy(this.seamPoint)
+        this.flash.scale.setScalar(this.hatchConfig.flashSize * this.size)
+
+        // Leave the scale alone mid-hatch, where the reduced motion fade owns it
+        if(this.isTappable())
+        {
+            this.group.scale.setScalar(this.size)
+        }
     }
 
     isTappable()
@@ -344,10 +377,11 @@ export default class Egg extends EventEmitter
                 .to(this.shake, { angle: 0, squash: 0, duration: 0.35, ease: 'elastic.out(1, 0.4)' })
         }
 
-        this.particles.emit('sparkles', this.seamPoint, 4 + this.charge * 3)
+        // Bigger egg, wider puffs: spread and count follow the egg size
+        this.particles.emit('sparkles', this.seamPoint, Math.round((4 + this.charge * 3) * this.size), this.size)
         if(this.charge >= 2)
         {
-            this.particles.emit('smoke', this.seamPoint, 4 * this.charge)
+            this.particles.emit('smoke', this.seamPoint, Math.round(4 * this.charge * this.size), this.size)
         }
         this.trigger('charge', [this.charge, taps])
 
@@ -409,9 +443,9 @@ export default class Egg extends EventEmitter
         gsap.to(this.bottom.scale, { x: 0.5, y: 0.5, z: 0.5, duration: 0.6, delay: 0.25, ease: 'power2.in' })
         gsap.to(this.nest.scale, { x: 0, y: 0, z: 0, duration: 0.4, delay: 0.6, ease: 'back.in(2)', onComplete: () => this.finish() })
 
-        this.particles.emit('confetti', this.topPoint, 90)
-        this.particles.emit('sparkles', this.seamPoint, 30)
-        this.particles.emit('smoke', this.seamPoint, 10)
+        this.particles.emit('confetti', this.topPoint, 90, this.size)
+        this.particles.emit('sparkles', this.seamPoint, Math.round(30 * this.size), this.size)
+        this.particles.emit('smoke', this.seamPoint, Math.round(10 * this.size), this.size)
     }
 
     hideFlash()
@@ -462,7 +496,7 @@ export default class Egg extends EventEmitter
         {
             material.emissiveIntensity = 0
         }
-        this.group.scale.setScalar(1)
+        this.group.scale.setScalar(this.size)
         this.group.visible = true
 
         // Drop in from above

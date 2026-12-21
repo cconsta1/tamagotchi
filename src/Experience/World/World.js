@@ -31,8 +31,8 @@ export default class World extends EventEmitter
             this.outline = new Outline()
             this.island = new Island()
             this.particles = new Particles()
+            this.pet = new Pet() // Before the egg, which is sized from the robot
             this.egg = new Egg()
-            this.pet = new Pet()
             this.mess = new Mess()
             this.food = new Food()
             this.game = new Game()

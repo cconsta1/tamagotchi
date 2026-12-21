@@ -76,9 +76,30 @@ export default class Pet extends EventEmitter
         // Ink outline, added after the material swap so it only sees the robot's own meshes
         this.experience.world.outline.add(this.model)
 
+        this.measureHeight()
+
         // Powered down: 0 is alive colours, 1 is fully greyed out with the head dropped
         this.powerDown = { value: 0 }
         this.deadColor = new THREE.Color(this.config.palette.robotDead)
+    }
+
+    // Height at scale 1 in the rest pose, so other things (the egg) can be sized around the robot
+    // Skinned bounds read the bone matrices, which are only filled once the skeleton updates
+    measureHeight()
+    {
+        this.model.scale.setScalar(1)
+        this.model.updateMatrixWorld(true)
+        this.model.traverse((child) =>
+        {
+            if(child.isSkinnedMesh)
+            {
+                child.skeleton.update()
+                child.boundingBox = null
+            }
+        })
+        const box = new THREE.Box3().setFromObject(this.model)
+        this.height = box.max.y - box.min.y
+        this.model.scale.setScalar(this.baseScale)
     }
 
     // Hard-edged contact disc that follows the pet, under the real shadow

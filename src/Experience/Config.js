@@ -204,7 +204,7 @@ export default {
         taps: 3, // Taps to crack the egg open, one seam segment each
         autoTapInterval: 0.45, // The Deploy button taps for you at this pace
         popHold: 0.25, // Held breath between the last tap and the pop
-        eggHeight: 1.6,
+        eggHeight: 1.6, // Egg units: the whole egg is scaled by eggToRobot
         eggRadius: 0.62, // Widest point
         eggTaper: 0.12, // How much fuller the bottom is than the top
         seamHeight: 0.82, // Where the two halves split
@@ -212,7 +212,9 @@ export default {
         seamTeeth: 9,
         screenHeight: 1.12, // Centre of the LCD window
         nestRadius: 0.48,
-        nestTube: 0.12
+        nestTube: 0.12,
+        eggToRobot: 1.3, // Egg height over the baby robot's measured height; the egg units above scale with it
+        flashSize: 5 // Pop flash sprite, in egg units
     },
 
     // Bolt Catch mini-game
