@@ -153,6 +153,7 @@ export default {
     hatch:
     {
         taps: 3, // Taps to charge the box open
+        boxScale: 0.2, // Gift box model scale
         autoTapInterval: 0.45 // The Deploy button taps for you at this pace
     },
 

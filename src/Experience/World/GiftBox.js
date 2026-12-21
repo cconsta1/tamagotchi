@@ -27,7 +27,7 @@ export default class GiftBox extends EventEmitter
         this.shake = { angle: 0, squash: 0, hover: 0 }
         this.lid = { lift: 0, spin: 0 }
         this.calls = [] // Pending delayed taps and open, killed on reset
-        this.topPoint = new THREE.Vector3(0, 3.2, 0)
+        this.topPoint = new THREE.Vector3(0, 1.6, 0)
 
         // Debug
         if(this.debug.active)
@@ -51,7 +51,8 @@ export default class GiftBox extends EventEmitter
         this.scene.add(this.group)
 
         this.model = this.resource.scene
-        this.model.scale.setScalar(0.42)
+        // About 1.6 units tall, a bit smaller than the baby robot that comes out
+        this.model.scale.setScalar(this.config.hatch.boxScale)
         this.group.add(this.model)
 
         // Toon material, the texture keeps its baked shading
@@ -134,14 +135,14 @@ export default class GiftBox extends EventEmitter
     setFlash()
     {
         this.flash = new THREE.PointLight('#fff2d9', 0, 14, 1.5)
-        this.flash.position.set(0, 2.5, 0)
+        this.flash.position.set(0, 1.3, 0)
         this.scene.add(this.flash)
     }
 
     setHitbox()
     {
-        this.hitbox = new THREE.Mesh(new THREE.BoxGeometry(3.2, 3.6, 3.2), new THREE.MeshBasicMaterial({ visible: false }))
-        this.hitbox.position.y = 1.8
+        this.hitbox = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.9, 1.8), new THREE.MeshBasicMaterial({ visible: false }))
+        this.hitbox.position.y = 0.95
         this.group.add(this.hitbox)
         this.hitboxList = [this.hitbox]
     }
