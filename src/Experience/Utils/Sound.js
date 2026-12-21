@@ -176,6 +176,11 @@ export default class Sound
             {
                 this.hiss({ from: 1400 * pitch, to: 6000 * pitch, duration: 0.22, volume: 0.25, output })
             },
+            plip: (output, pitch) =>
+            {
+                this.tone({ from: 900 * pitch, to: 260 * pitch, duration: 0.1, volume: 0.3, output })
+                this.tone({ type: 'triangle', from: 520 * pitch, to: 380 * pitch, start: 0.11, duration: 0.07, volume: 0.15, output })
+            },
             coin: (output, pitch) =>
             {
                 this.tone({ type: 'square', from: 988 * pitch, duration: 0.07, volume: 0.1, output })

@@ -64,6 +64,7 @@ export default class World extends EventEmitter
         this.egg.update()
         this.pet.update(delta)
         this.food.update(delta)
+        this.mess.update(delta)
         this.particles.update(delta)
     }
 

@@ -1,6 +1,5 @@
 import * as THREE from 'three'
 import gsap from 'gsap'
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import Experience from '../Experience.js'
 
 export default class Environment
@@ -9,7 +8,6 @@ export default class Environment
     {
         this.experience = new Experience()
         this.scene = this.experience.scene
-        this.renderer = this.experience.renderer
         this.debug = this.experience.debug
         this.palette = this.experience.config.palette
         this.config = this.experience.config.render
@@ -25,7 +23,6 @@ export default class Environment
         this.setKeyLight()
         this.setRimLight()
         this.setHemisphereLight()
-        this.setEnvironmentMap()
         this.setDayNight()
     }
 
@@ -147,25 +144,6 @@ export default class Environment
         this.scene.add(this.hemisphereLight)
     }
 
-    // Soft reflections for the few non-toon materials
-    setEnvironmentMap()
-    {
-        const pmrem = new THREE.PMREMGenerator(this.renderer.instance)
-        const room = new RoomEnvironment()
-        this.environmentMap = pmrem.fromScene(room, 0.04).texture
-        room.dispose()
-        pmrem.dispose()
-
-        this.scene.environment = this.environmentMap
-        this.scene.environmentIntensity = this.config.environmentIntensity
-
-        // Debug
-        if(this.debug.active)
-        {
-            this.debugFolder.add(this.scene, 'environmentIntensity').min(0).max(2).step(0.01)
-        }
-    }
-
     // Blend 0 is day, 1 is night: lights and sky follow
     setDayNight()
     {
@@ -213,7 +191,6 @@ export default class Environment
         this.keyLight.intensity = THREE.MathUtils.lerp(this.config.keyIntensity, this.config.nightKeyIntensity, blend)
         this.hemisphereLight.intensity = THREE.MathUtils.lerp(this.config.hemiIntensity, this.config.nightHemiIntensity, blend)
         this.rimLight.intensity = this.config.nightRimIntensity * blend
-        this.scene.environmentIntensity = THREE.MathUtils.lerp(this.config.environmentIntensity, this.config.environmentIntensity * 0.3, blend)
     }
 
     // Runs every frame of the day/night tween, so a method rather than a closure

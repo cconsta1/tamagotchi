@@ -14,6 +14,7 @@ export default [
     { name: 'chirp', type: 'audio', path: null },
     { name: 'eat', type: 'audio', path: null },
     { name: 'wipe', type: 'audio', path: null },
+    { name: 'plip', type: 'audio', path: null },
     { name: 'coin', type: 'audio', path: null },
     { name: 'sad', type: 'audio', path: null },
     { name: 'annoyed', type: 'audio', path: null },

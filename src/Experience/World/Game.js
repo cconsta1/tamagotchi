@@ -64,6 +64,7 @@ export default class Game extends EventEmitter
         this.setEggEvents()
         this.setPetEvents()
         this.setFoodEvents()
+        this.setMessEvents()
         this.setPetStateEvents()
         this.setPointer()
         this.setStorage()
@@ -161,6 +162,20 @@ export default class Game extends EventEmitter
             {
                 this.pet.goTo(this.food.group.position, 'food')
             }
+        })
+    }
+
+    // Spent cells land with a plip; the HUD hears how many are lying around
+    setMessEvents()
+    {
+        this.mess.on('drop.game', () =>
+        {
+            this.sound.play('plip', { pitch: 0.9 + Math.random() * 0.2 })
+        })
+
+        this.mess.on('change.game', (count) =>
+        {
+            this.trigger('messChange', [count])
         })
     }
 
@@ -497,6 +512,7 @@ export default class Game extends EventEmitter
         this.particles.emit('sparkles', position, 18)
         this.particles.emit('bolts', position, 6)
         this.food.consume()
+        this.mess.queueDigest()
 
         this.petState.apply(this.config.actions.feed)
         this.petState.startle(0.5)
@@ -1075,7 +1091,7 @@ export default class Game extends EventEmitter
         if(this.state === 'alive')
         {
             this.petState.update(simDelta, this.mess.items.length)
-            this.mess.update(simDelta, this.pet.model.position)
+            this.mess.tick(simDelta, this.pet.model.position)
             this.updateSleep(delta)
         }
         else if(this.state === 'minigame')
@@ -1122,6 +1138,8 @@ export default class Game extends EventEmitter
         this.pet.off('arrive.game')
         this.pet.off('asleep.game')
         this.food.off('landed.game')
+        this.mess.off('drop.game')
+        this.mess.off('change.game')
         this.storage.off('save.game')
         this.pointer.off('down.game')
         this.pointer.off('move.game')

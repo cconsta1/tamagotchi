@@ -48,7 +48,7 @@ export default {
             top: swatch.mint,
             side: swatch.sand,
             rim: deep.sand,
-            rock: deep.sand, // Warm, so rocks never look like the lilac scrap
+            rock: deep.sand, // Warm and round, so rocks never look like a spent cell
             tuft: deep.mint,
             pad: swatch.cream,
             padGlow: swatch.aqua
@@ -59,11 +59,12 @@ export default {
             cap: swatch.lilac,
             glow: swatch.aqua
         },
+        // A dead twin of the snack: dark body, lilac cap, hazard band
         mess:
         {
-            oil: swatch.ink,
-            scrap: swatch.lilac,
-            rust: swatch.peach
+            body: swatch.ink,
+            cap: swatch.lilac,
+            band: '#ffd84a' // Hazard yellow, the one colour outside the swatch
         },
         miniGame:
         {
@@ -104,7 +105,6 @@ export default {
         nightKeyIntensity: 0.85,
         nightHemiIntensity: 0.9,
         nightRimIntensity: 2, // Back light that outlines the robot at night, off by day
-        environmentIntensity: 0.3,
         // Key light shadow: a tight box around the island keeps the texels small
         shadow: { mapSize: 2048, extent: 9.5, bias: - 0.0004, normalBias: 0.02 },
         toonSteps: [0.5, 0.78, 1], // Three hard bands: shadow, terminator, lit
@@ -248,10 +248,15 @@ export default {
         }
     },
 
-    // Mess: oil puddles and scrap bits
+    // Mess: spent cells, one per meal plus one now and then
     mess:
     {
         spawnInterval: 18, // Simulation seconds
+        digestDelay: 6, // Simulation seconds from a meal to its spent cell
+        dropDistance: 1.4, // From the robot
+        dropHeight: 2.2,
+        smokeInterval: 1.5,
+        wobbleInterval: 0.5,
         max: 6,
         wipeShine: 12, // Shine per mess wiped by hand
         minSpacing: 1.3,

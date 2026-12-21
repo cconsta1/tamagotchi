@@ -20,7 +20,7 @@ The build uses relative paths (`base: './'`), so you can host `dist/` from any f
 2. **Look after four stats.** They drain over time, and a low stat wiggles red in the HUD.
    - **Fuel:** feed it.
    - **Joy:** play with it, or pet it.
-   - **Shine:** clean up the oil puddles and scrap that appear.
+   - **Shine:** wipe away the smoking spent cells it drops after each meal (and now and then).
    - **Charge:** let it sleep on the charging pad.
 3. **Grow it:** a well-cared-for robot grows up over time.
 4. **Don't neglect it:** if Fuel or Charge sits at zero for too long, it powers down and you'll need to reboot.
