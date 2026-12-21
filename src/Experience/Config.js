@@ -100,9 +100,8 @@ export default {
         nightHemiIntensity: 0.9,
         nightRimIntensity: 2, // Back light that outlines the robot at night, off by day
         environmentIntensity: 0.3,
-        fogNear: 24,
-        fogFar: 60,
-        toonSteps: [0.45, 0.68, 0.86, 1],
+        toonSteps: [0.5, 0.78, 1], // Three hard bands: shadow, terminator, lit
+        skyBands: { top: 0.12, bottom: - 0.12 }, // Heights where the flat sky bands meet
         bloom: { strength: 0.45, radius: 0.5, threshold: 1.1 },
         outlineWidth: 0.035, // World units, inverted hull around the pet and props
         postMinWidth: 700 // Smaller screens skip post-processing

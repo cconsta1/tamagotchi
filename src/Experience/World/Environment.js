@@ -22,7 +22,6 @@ export default class Environment
 
         this.setToonGradient()
         this.setSky()
-        this.setFog()
         this.setKeyLight()
         this.setRimLight()
         this.setHemisphereLight()
@@ -52,7 +51,7 @@ export default class Environment
         return new THREE.MeshToonMaterial({ gradientMap: this.toonGradient, ...parameters })
     }
 
-    // Gradient sky on the inside of a big sphere
+    // Three flat sky bands on the inside of a big sphere, edges antialiased by fwidth
     setSky()
     {
         this.sky = {}
@@ -64,7 +63,9 @@ export default class Environment
             {
                 uTopColor: { value: new THREE.Color() },
                 uHorizonColor: { value: new THREE.Color() },
-                uBottomColor: { value: new THREE.Color() }
+                uBottomColor: { value: new THREE.Color() },
+                uTopEdge: { value: this.config.skyBands.top },
+                uBottomEdge: { value: this.config.skyBands.bottom }
             },
             vertexShader: `
                 varying vec3 vDirection;
@@ -79,14 +80,17 @@ export default class Environment
                 uniform vec3 uTopColor;
                 uniform vec3 uHorizonColor;
                 uniform vec3 uBottomColor;
+                uniform float uTopEdge;
+                uniform float uBottomEdge;
 
                 varying vec3 vDirection;
 
                 void main()
                 {
                     float height = vDirection.y;
-                    vec3 color = mix(uHorizonColor, uTopColor, smoothstep(0.0, 0.6, height));
-                    color = mix(color, uBottomColor, smoothstep(0.0, - 0.35, height));
+                    float edge = fwidth(height);
+                    vec3 color = mix(uHorizonColor, uTopColor, smoothstep(uTopEdge - edge, uTopEdge + edge, height));
+                    color = mix(color, uBottomColor, 1.0 - smoothstep(uBottomEdge - edge, uBottomEdge + edge, height));
                     gl_FragColor = vec4(color, 1.0);
 
                     #include <tonemapping_fragment>
@@ -98,12 +102,6 @@ export default class Environment
         this.sky.mesh.renderOrder = - 1
         this.sky.mesh.frustumCulled = false
         this.scene.add(this.sky.mesh)
-    }
-
-    // Linear fog in the horizon colour, so the island melts into the sky
-    setFog()
-    {
-        this.scene.fog = new THREE.Fog('#ffffff', this.config.fogNear, this.config.fogFar)
     }
 
     // Warm key light, the only shadow caster, with a camera hugging the island
@@ -165,7 +163,7 @@ export default class Environment
         }
     }
 
-    // Blend 0 is day, 1 is night: lights, sky and fog all follow
+    // Blend 0 is day, 1 is night: lights and sky follow
     setDayNight()
     {
         this.dayNight = { value: 0 }
@@ -204,7 +202,6 @@ export default class Environment
         this.mixColor(this.sky.material.uniforms.uTopColor.value, 'skyTop', blend)
         this.mixColor(this.sky.material.uniforms.uHorizonColor.value, 'skyHorizon', blend)
         this.mixColor(this.sky.material.uniforms.uBottomColor.value, 'skyBottom', blend)
-        this.mixColor(this.scene.fog.color, 'skyHorizon', blend)
         this.mixColor(this.keyLight.color, 'key', blend)
         this.mixColor(this.hemisphereLight.color, 'hemiSky', blend)
         this.mixColor(this.hemisphereLight.groundColor, 'hemiGround', blend)
