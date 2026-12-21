@@ -8,6 +8,7 @@ export default class Island
         this.experience = new Experience()
         this.scene = this.experience.scene
         this.environment = this.experience.world.environment
+        this.outline = this.experience.world.outline
         this.palette = this.experience.config.palette.island
 
         // Setup
@@ -90,6 +91,7 @@ export default class Island
             rock.rotation.set(placement.angle, placement.angle * 2, 0)
             rock.castShadow = true
             rock.receiveShadow = true
+            this.outline.add(rock)
             this.group.add(rock)
         }
     }
@@ -146,6 +148,7 @@ export default class Island
         pad.position.y = 0.08
         pad.castShadow = true
         pad.receiveShadow = true
+        this.outline.add(pad)
         this.chargingPad.add(pad)
 
         // Glowing ring, bright enough to bloom

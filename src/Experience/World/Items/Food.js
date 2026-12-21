@@ -16,6 +16,7 @@ export default class Food extends EventEmitter
         this.config = this.experience.config.food
         this.palette = this.experience.config.palette.food
         this.environment = this.experience.world.environment
+        this.outline = this.experience.world.outline
 
         // Setup
         this.state = 'none' // none, falling, ground, dragging, eaten
@@ -54,6 +55,7 @@ export default class Food extends EventEmitter
             mesh.castShadow = true
             this.pivot.add(mesh)
         }
+        this.outline.add(this.pivot)
 
         // Fatter invisible hitbox, easier to grab on a phone
         this.hitbox = new THREE.Mesh(new THREE.SphereGeometry(0.75, 10, 8), new THREE.MeshBasicMaterial({ visible: false }))

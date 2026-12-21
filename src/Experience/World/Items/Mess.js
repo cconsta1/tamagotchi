@@ -12,6 +12,7 @@ export default class Mess
         this.config = this.experience.config.mess
         this.palette = this.experience.config.palette.mess
         this.environment = this.experience.world.environment
+        this.outline = this.experience.world.outline
         this.island = this.experience.world.island
 
         // Setup
@@ -112,6 +113,7 @@ export default class Mess
                 piece.position.set((Math.random() - 0.5) * 0.6, 0.12, (Math.random() - 0.5) * 0.6)
                 piece.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3)
                 piece.castShadow = true
+                this.outline.add(piece)
                 group.add(piece)
             }
         }

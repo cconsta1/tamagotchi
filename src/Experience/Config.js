@@ -104,6 +104,7 @@ export default {
         fogFar: 60,
         toonSteps: [0.45, 0.68, 0.86, 1],
         bloom: { strength: 0.45, radius: 0.5, threshold: 1.1 },
+        outlineWidth: 0.035, // World units, inverted hull around the pet and props
         postMinWidth: 700 // Smaller screens skip post-processing
     },
 

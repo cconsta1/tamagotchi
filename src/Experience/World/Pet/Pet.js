@@ -73,6 +73,9 @@ export default class Pet extends EventEmitter
             }
         })
 
+        // Ink outline, added after the material swap so it only sees the robot's own meshes
+        this.experience.world.outline.add(this.model)
+
         // Powered down: 0 is alive colours, 1 is fully greyed out with the head dropped
         this.powerDown = { value: 0 }
         this.deadColor = new THREE.Color(this.config.palette.robotDead)

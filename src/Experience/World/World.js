@@ -1,6 +1,7 @@
 import Experience from '../Experience.js'
 import EventEmitter from '../Utils/EventEmitter.js'
 import Environment from './Environment.js'
+import Outline from './Outline.js'
 import Island from './Island.js'
 import GiftBox from './GiftBox.js'
 import Pet from './Pet/Pet.js'
@@ -27,6 +28,7 @@ export default class World extends EventEmitter
         {
             // Setup
             this.environment = new Environment()
+            this.outline = new Outline()
             this.island = new Island()
             this.particles = new Particles()
             this.giftBox = new GiftBox()
