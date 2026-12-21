@@ -207,6 +207,7 @@ export default class UI extends EventEmitter
     pressKey(key)
     {
         const state = this.state
+        this.trigger('press', [key]) // The game answers with the key's blip
 
         if(key === 'a')
         {

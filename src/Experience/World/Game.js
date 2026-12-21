@@ -11,6 +11,7 @@ const LOW_MESSAGES = {
     shine: 'I could really use a polish…',
     charge: 'So… sleepy… need a charge…'
 }
+const KEY_SOUNDS = { a: 'cursor', b: 'confirm', c: 'back' }
 const PET_LINES = ['Hehe!', 'Beep boop ♥', 'More pats!', 'That tickles!', 'Whirr…', '♥']
 const EAT_LINES = ['Yum, fresh fuel!', 'Crunchy volts!', 'Mmm, tasty amps!']
 const CHARGE_LINES = ['Something is moving in there…', 'It\'s getting warmer!', 'Here it comes!']
@@ -47,6 +48,7 @@ export default class Game extends EventEmitter
         this.lastMessage = 'Tap the egg to hatch your bot!'
         this.timeScale = 1
         this.saveTimer = this.config.storage.interval
+        this.alertCooldown = 0 // Seconds until the low stat alert may beep again
         this.zzzTimer = 0
         this.pokes = []
         this.hovered = null
@@ -83,6 +85,12 @@ export default class Game extends EventEmitter
         {
             this.boltCatch?.setSteer(axis)
         })
+
+        // The A, B and C keys each have their own blip
+        this.ui.on('press.game', (key) =>
+        {
+            this.sound.play(KEY_SOUNDS[key])
+        })
     }
 
     // Tap, tap, tap: the egg shakes harder, cracks, pops, and the robot comes out
@@ -109,7 +117,7 @@ export default class Game extends EventEmitter
             this.camera.dollyIn(0.18, 1.8) // Gentler than before: the egg is robot-sized now, keep its top in frame on portrait
 
             // A beat for the top half to clear, then pop out with an overshoot (a plain fade-in for reduced motion)
-            this.hatchCall = gsap.delayedCall(0.3, () =>
+            this.hatchCall = gsap.delayedCall(this.config.hatch.revealDelay, () =>
             {
                 this.hatchCall = null
                 this.petState.reset()
@@ -189,6 +197,7 @@ export default class Game extends EventEmitter
         this.petState.on('low', (name) =>
         {
             this.say(LOW_MESSAGES[name])
+            this.playLowAlert()
         })
 
         this.petState.on('neglectWarning', () =>
@@ -402,7 +411,7 @@ export default class Game extends EventEmitter
         {
             this.sound.setMuted(!this.sound.muted)
             this.trigger('muteChange', [this.sound.muted])
-            this.sound.play('pop')
+            this.sound.play('confirm')
             this.save()
             return
         }
@@ -991,6 +1000,18 @@ export default class Game extends EventEmitter
         this.save()
     }
 
+    // Three beeps when a stat first dips low, then a long cooldown so it never nags.
+    // Quiet when asleep, in the mini-game, hidden or not alive; Sound skips it when muted
+    playLowAlert()
+    {
+        if(this.state !== 'alive' || this.sleep !== 'awake' || this.time.hidden || this.alertCooldown > 0)
+        {
+            return
+        }
+        this.alertCooldown = this.config.sound.alertCooldown
+        this.sound.play('lowAlert')
+    }
+
     die()
     {
         if(this.boltCatch)
@@ -1005,7 +1026,7 @@ export default class Game extends EventEmitter
         }
         this.food.clear()
         this.pet.die()
-        this.sound.play('sad')
+        this.sound.play('death')
         this.camera.shake(0.3)
         this.setState('dead')
         this.say('Oh no! Your buddy powered down. Reboot to start over')
@@ -1078,6 +1099,8 @@ export default class Game extends EventEmitter
             return
         }
 
+        this.alertCooldown = Math.max(0, this.alertCooldown - delta)
+
         // Autosave on real time
         this.saveTimer -= delta
         if(this.saveTimer <= 0)
@@ -1132,6 +1155,7 @@ export default class Game extends EventEmitter
         this.destroyBoltCatch()
         this.ui.off('action.game')
         this.ui.off('steer.game')
+        this.ui.off('press.game')
         this.egg.off('charge.game')
         this.egg.off('open.game')
         this.egg.off('hatched.game')
