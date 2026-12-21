@@ -32,16 +32,19 @@ export default {
             skyBottom: '#ffd3c4',
             key: '#ffd7ae',
             hemiSky: '#fff1e6',
-            hemiGround: '#e9c7d8'
+            hemiGround: '#e9c7d8',
+            rim: '#9fe9ff'
         },
+        // Lavender moonlight rather than navy, so the robot stays readable
         night:
         {
-            skyTop: '#16163a',
-            skyHorizon: '#47407a',
-            skyBottom: '#2a2550',
-            key: '#9ab0ff',
-            hemiSky: '#6d71b8',
-            hemiGround: '#352c55'
+            skyTop: '#232a66',
+            skyHorizon: '#6b5fb0',
+            skyBottom: '#3a3373',
+            key: '#b8c4ff',
+            hemiSky: '#a3a8ec',
+            hemiGround: '#5c4f8a',
+            rim: '#9fe9ff'
         },
         blobShadow: '#5c4a70'
     },
@@ -53,8 +56,9 @@ export default {
         toneMappingExposure: 1.0,
         keyIntensity: 2.2,
         hemiIntensity: 1.1,
-        nightKeyIntensity: 0.35,
-        nightHemiIntensity: 0.45,
+        nightKeyIntensity: 0.85,
+        nightHemiIntensity: 0.9,
+        nightRimIntensity: 2, // Back light that outlines the robot at night, off by day
         environmentIntensity: 0.3,
         fogNear: 24,
         fogFar: 60,

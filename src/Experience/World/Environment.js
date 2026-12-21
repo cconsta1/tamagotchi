@@ -24,6 +24,7 @@ export default class Environment
         this.setSky()
         this.setFog()
         this.setKeyLight()
+        this.setRimLight()
         this.setHemisphereLight()
         this.setEnvironmentMap()
         this.setDayNight()
@@ -131,6 +132,14 @@ export default class Environment
         }
     }
 
+    // Cool back light from behind the island: dark by day, edges the silhouettes at night
+    setRimLight()
+    {
+        this.rimLight = new THREE.DirectionalLight('#ffffff', 0)
+        this.rimLight.position.set(7, 7, - 10)
+        this.scene.add(this.rimLight)
+    }
+
     setHemisphereLight()
     {
         this.hemisphereLight = new THREE.HemisphereLight('#ffffff', '#ffffff', this.config.hemiIntensity)
@@ -162,7 +171,7 @@ export default class Environment
         this.dayNight = { value: 0 }
 
         this.colors = {}
-        for(const key of ['skyTop', 'skyHorizon', 'skyBottom', 'key', 'hemiSky', 'hemiGround'])
+        for(const key of ['skyTop', 'skyHorizon', 'skyBottom', 'key', 'hemiSky', 'hemiGround', 'rim'])
         {
             this.colors[key] = {
                 day: new THREE.Color(this.palette.day[key]),
@@ -200,9 +209,11 @@ export default class Environment
         mix(this.keyLight.color, 'key')
         mix(this.hemisphereLight.color, 'hemiSky')
         mix(this.hemisphereLight.groundColor, 'hemiGround')
+        mix(this.rimLight.color, 'rim')
 
         this.keyLight.intensity = THREE.MathUtils.lerp(this.config.keyIntensity, this.config.nightKeyIntensity, blend)
         this.hemisphereLight.intensity = THREE.MathUtils.lerp(this.config.hemiIntensity, this.config.nightHemiIntensity, blend)
+        this.rimLight.intensity = this.config.nightRimIntensity * blend
         this.scene.environmentIntensity = THREE.MathUtils.lerp(this.config.environmentIntensity, this.config.environmentIntensity * 0.3, blend)
     }
 
