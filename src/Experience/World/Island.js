@@ -152,7 +152,7 @@ export default class Island
         this.chargingPad.add(pad)
 
         // Glowing ring, bright enough to bloom
-        this.padGlowMaterial = new THREE.MeshBasicMaterial({ color: new THREE.Color(this.palette.padGlow).multiplyScalar(2.2) })
+        this.padGlowMaterial = new THREE.MeshBasicMaterial({ color: new THREE.Color(this.palette.padGlow).multiplyScalar(this.experience.config.render.glow) })
         const ring = new THREE.Mesh(new THREE.TorusGeometry(0.82, 0.045, 8, 48), this.padGlowMaterial)
         ring.rotation.x = Math.PI * 0.5
         ring.position.y = 0.17

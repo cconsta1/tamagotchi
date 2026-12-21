@@ -126,7 +126,7 @@ export default class BoltCatch extends EventEmitter
     {
         this.materials = {
             // Bright enough to bloom
-            bolt: new THREE.MeshBasicMaterial({ color: new THREE.Color(this.palette.bolt).multiplyScalar(1.7) }),
+            bolt: new THREE.MeshBasicMaterial({ color: new THREE.Color(this.palette.bolt).multiplyScalar(this.experience.config.render.glow) }),
             gear: this.environment.createToonMaterial({ color: this.palette.gear })
         }
     }

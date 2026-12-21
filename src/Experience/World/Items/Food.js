@@ -47,7 +47,7 @@ export default class Food extends EventEmitter
         cap.position.y = 0.42
 
         // Bright enough to bloom
-        this.glowMaterial = new THREE.MeshBasicMaterial({ color: new THREE.Color(this.palette.glow).multiplyScalar(2.4) })
+        this.glowMaterial = new THREE.MeshBasicMaterial({ color: new THREE.Color(this.palette.glow).multiplyScalar(this.experience.config.render.glow) })
         const band = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.29, 0.12, 20), this.glowMaterial)
 
         for(const mesh of [body, cap, band])

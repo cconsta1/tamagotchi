@@ -102,7 +102,9 @@ export default {
         environmentIntensity: 0.3,
         toonSteps: [0.5, 0.78, 1], // Three hard bands: shadow, terminator, lit
         skyBands: { top: 0.12, bottom: - 0.12 }, // Heights where the flat sky bands meet
-        bloom: { strength: 0.45, radius: 0.5, threshold: 1.1 },
+        // Lit toon surfaces peak near 1, so only colours pushed by glow get past the threshold
+        bloom: { strength: 0.25, radius: 0.2, threshold: 1.4 },
+        glow: 2.4, // Colour multiplier for emissive bits: pad ring, snack band, bolts
         outlineWidth: 0.035, // World units, inverted hull around the pet and props
         postMinWidth: 700 // Smaller screens skip post-processing
     },
