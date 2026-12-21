@@ -100,6 +100,8 @@ export default {
         nightHemiIntensity: 0.9,
         nightRimIntensity: 2, // Back light that outlines the robot at night, off by day
         environmentIntensity: 0.3,
+        // Key light shadow: a tight box around the island keeps the texels small
+        shadow: { mapSize: 2048, extent: 9.5, bias: - 0.0004, normalBias: 0.02 },
         toonSteps: [0.5, 0.78, 1], // Three hard bands: shadow, terminator, lit
         skyBands: { top: 0.12, bottom: - 0.12 }, // Heights where the flat sky bands meet
         // Lit toon surfaces peak near 1, so only colours pushed by glow get past the threshold
@@ -288,7 +290,9 @@ export default {
         hoverSquash: 0.06,
         deadFade: 1.2, // Seconds to power down
         deadTint: 0.75, // How far the colours go toward the dead grey
-        deadDroop: 0.55 // Radians the head hangs forward
+        deadDroop: 0.55, // Radians the head hangs forward
+        blobShadowSize: 2, // Times the stage scale
+        blobShadowOpacity: 0.22
     },
 
     // Pointer

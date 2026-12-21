@@ -81,8 +81,8 @@ export default class Pet extends EventEmitter
         this.deadColor = new THREE.Color(this.config.palette.robotDead)
     }
 
-    // Soft dark disc that follows the pet, under the real shadow
-    // The radial falloff is computed into a DataTexture: world classes stay off the DOM
+    // Hard-edged contact disc that follows the pet, under the real shadow
+    // The disc is computed into a DataTexture (world classes stay off the DOM), with a 1.5 texel edge for antialiasing
     setBlobShadow()
     {
         const size = 64
@@ -92,7 +92,7 @@ export default class Pet extends EventEmitter
             for(let x = 0; x < size; x++)
             {
                 const distance = Math.hypot(x + 0.5 - size / 2, y + 0.5 - size / 2) / (size / 2)
-                const value = Math.round(Math.max(0, 1 - distance) * 255)
+                const value = Math.round(THREE.MathUtils.clamp((1 - distance) * size / 3, 0, 1) * 255)
                 data.fill(value, (y * size + x) * 4, (y * size + x) * 4 + 4)
             }
         }
@@ -107,7 +107,7 @@ export default class Pet extends EventEmitter
                 color: this.config.palette.blobShadow,
                 alphaMap,
                 transparent: true,
-                opacity: 0.35,
+                opacity: this.config.pet.blobShadowOpacity,
                 depthWrite: false
             })
         )
@@ -664,7 +664,7 @@ export default class Pet extends EventEmitter
 
         this.blobShadow.position.x = this.model.position.x
         this.blobShadow.position.z = this.model.position.z
-        this.blobShadow.scale.setScalar(this.baseScale * 3.2)
+        this.blobShadow.scale.setScalar(this.baseScale * this.config.pet.blobShadowSize)
     }
 
     update(delta)

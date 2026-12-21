@@ -110,15 +110,16 @@ export default class Environment
         this.keyLight = new THREE.DirectionalLight('#ffffff', this.config.keyIntensity)
         this.keyLight.position.set(- 6, 11, 7)
         this.keyLight.castShadow = true
-        this.keyLight.shadow.mapSize.set(2048, 2048)
-        this.keyLight.shadow.camera.left = - 10
-        this.keyLight.shadow.camera.right = 10
-        this.keyLight.shadow.camera.top = 10
-        this.keyLight.shadow.camera.bottom = - 10
+        const shadow = this.config.shadow
+        this.keyLight.shadow.mapSize.set(shadow.mapSize, shadow.mapSize)
+        this.keyLight.shadow.camera.left = - shadow.extent
+        this.keyLight.shadow.camera.right = shadow.extent
+        this.keyLight.shadow.camera.top = shadow.extent
+        this.keyLight.shadow.camera.bottom = - shadow.extent
         this.keyLight.shadow.camera.near = 2
         this.keyLight.shadow.camera.far = 32
-        this.keyLight.shadow.bias = - 0.0004
-        this.keyLight.shadow.normalBias = 0.04
+        this.keyLight.shadow.bias = shadow.bias
+        this.keyLight.shadow.normalBias = shadow.normalBias
         this.scene.add(this.keyLight)
 
         // Debug
@@ -127,6 +128,8 @@ export default class Environment
             this.debugFolder.add(this.keyLight.position, 'x').min(- 20).max(20).step(0.1).name('keyX')
             this.debugFolder.add(this.keyLight.position, 'y').min(0).max(20).step(0.1).name('keyY')
             this.debugFolder.add(this.keyLight.position, 'z').min(- 20).max(20).step(0.1).name('keyZ')
+            this.debugFolder.add(this.keyLight.shadow, 'bias').min(- 0.003).max(0.003).step(0.0001).name('shadowBias')
+            this.debugFolder.add(this.keyLight.shadow, 'normalBias').min(0).max(0.1).step(0.001).name('shadowNormalBias')
         }
     }
 
