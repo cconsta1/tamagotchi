@@ -133,8 +133,6 @@ src/
 
 Apart from the robot model, everything is made in code when the page loads. Every sound is synthesized with Web Audio, including the voice, which is a buzz shaped by two mouth resonances. To use a recording for an effect, set a `path` on the slot with the same name in `sources.js`.
 
-`PRODUCT.md` and `DESIGN.md` describe what the game is for and how it should look.
-
 ## Credits
 
 - **Robot:** [RobotExpressive](https://github.com/mrdoob/three.js/tree/dev/examples/models/gltf/RobotExpressive) by [Tomás Laulhé](https://www.patreon.com/quaternius), modified by [Don McCurdy](https://donmccurdy.com/), CC0. Its eyes are hidden here and replaced with a drawn face.

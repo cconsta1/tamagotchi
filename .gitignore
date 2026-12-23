@@ -4,6 +4,6 @@ node_modules/
 .env
 dist/
 
-# Local notes for Claude Code and the polish audit, kept out of the repo
-CLAUDE.md
-AUDIT.md
+# Local notes
+*.md
+!readme.md
