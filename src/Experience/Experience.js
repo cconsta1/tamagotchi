@@ -41,6 +41,7 @@ export default class Experience
         this.time = new Time()
         this.time.maxDelta = this.config.time.maxDelta
         this.scene = new THREE.Scene()
+        this.front = new THREE.Scene() // Drawn over the world: the sheet and the hand
         this.resources = new Resources(sources)
         this.storage = new Storage()
         this.sound = new Sound()
@@ -53,8 +54,12 @@ export default class Experience
         // GSAP runs on our clock instead of its own requestAnimationFrame
         gsap.ticker.remove(gsap.updateRoot)
 
-        // Resize event
+        // Resize event, and the page settling after a late stylesheet
         this.sizes.on('resize', () =>
+        {
+            this.resize()
+        })
+        this.ui.on('layout', () =>
         {
             this.resize()
         })
@@ -68,16 +73,18 @@ export default class Experience
 
     resize()
     {
-        this.camera.resize()
         this.renderer.resize()
+        this.ui.resize() // Measures the page first, the world lays itself out from that
         this.world.resize()
     }
 
     update()
     {
         gsap.updateRoot(this.time.elapsed * 0.001)
+        this.pointer.update(this.time.delta * 0.001)
         this.camera.update()
         this.world.update()
+        this.sound.update()
         this.ui.update()
         this.renderer.update()
     }
@@ -87,34 +94,11 @@ export default class Experience
         this.sizes.off('resize')
         this.time.off('tick')
 
-        // Traverse the whole scene
-        this.scene.traverse((child) =>
-        {
-            if(child.isMesh || child.isPoints || child.isSprite)
-            {
-                child.geometry.dispose()
-
-                const materials = Array.isArray(child.material) ? child.material : [child.material]
-                for(const material of materials)
-                {
-                    // Textures and other disposable uniforms
-                    for(const key in material)
-                    {
-                        const value = material[key]
-                        if(value && typeof value.dispose === 'function')
-                        {
-                            value.dispose()
-                        }
-                    }
-                    material.dispose()
-                }
-            }
-        })
-
+        // Each class disposes what it made, then no tween is left to touch it
+        this.world.destroy()
         gsap.globalTimeline.clear()
         gsap.ticker.add(gsap.updateRoot)
 
-        this.world.destroy()
         this.ui.destroy()
         this.pointer.destroy()
         this.camera.destroy()

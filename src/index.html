@@ -2,171 +2,126 @@
 <html lang="en">
 
 <head>
-    <title>Tamagotchi</title>
+    <title>Sticker Bot: a 3D robot pet that becomes what it eats</title>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="description" content="A tiny robot pet that lives in your browser.">
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E🤖%3C/text%3E%3C/svg%3E">
-    <link type="text/css" rel="stylesheet" href="style.css">
+    <meta name="description" content="A 3D robot pet you feed with stickers. Peel one, slap it on, and it turns into whatever it eats.">
+    <link rel="canonical" href="https://tamagotchi-lake.vercel.app/">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Sticker Bot">
+    <meta property="og:title" content="Sticker Bot: a 3D robot pet that becomes what it eats">
+    <meta property="og:description" content="Peel a sticker, slap it on, and collect all 64 robots. Free to play in your browser.">
+    <meta property="og:url" content="https://tamagotchi-lake.vercel.app/">
+    <meta property="og:image" content="https://tamagotchi-lake.vercel.app/share.jpg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="A cheerful 3D robot with an ice cream hat on a small green planet, between the solid words RAWR and BOING">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="theme-color" content="#25b4ee">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Sticker Bot">
+    <link rel="icon" type="image/svg+xml" href="icon.svg">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cherry+Bomb+One&family=M+PLUS+Rounded+1c:wght@700;800&display=swap">
+    <link rel="stylesheet" href="style.css">
 </head>
 
 <body>
-    <canvas class="webgl" aria-label="Tamagotchi playground: tap the robot to pet it, tap messes to wipe them, drag the snack to feed it"></canvas>
+    <canvas class="webgl" aria-hidden="true"></canvas>
 
-    <!-- Device shell: egg vignette and a thin bezel, purely decorative -->
-    <div class="shell" aria-hidden="true"></div>
+    <main class="app" data-ui="app" data-state="loading">
+        <h1 class="visually-hidden">Sticker Bot</h1>
 
-    <!-- Loading screen -->
-    <div class="loader" data-ui="loader" role="status" aria-live="polite">
-        <p class="loader__title">Neo Pet Lab</p>
-        <div class="loader__bar"><div class="loader__fill" data-ui="loaderFill"></div></div>
-        <p class="loader__label" data-ui="loaderLabel">Booting…</p>
-    </div>
+        <header class="top">
+            <!-- One badge per need, added by UI.js. They peel off as the need runs low -->
+            <div class="badges" data-ui="badges" role="group" aria-label="Needs"></div>
 
-    <div class="hud" data-ui="hud">
-        <!-- Top: stats, the status strip (or toast or round HUD) and the corner buttons share one grid -->
-        <div class="top">
-            <section class="panel stats" aria-label="Pet status">
-                <header class="stats__head">
-                    <span class="brand">Neo Pet Lab</span>
-                    <span class="stage" data-ui="stageLabel">Egg</span>
-                </header>
-
-                <!-- Segments are added by UI.js, one per Config.hud.segments -->
-                <div class="lcd">
-                    <div class="stat" data-stat="fuel" data-segment="block">
-                        <svg class="stat__icon pixel" viewBox="0 0 8 8" aria-hidden="true"><path d="M3 0h2v2h1v1h1v4h-1v1H2V7H1V3h1V2h1z"/></svg>
-                        <span class="stat__label">Fuel</span>
-                        <span class="stat__alert" aria-hidden="true">!</span>
-                        <div class="stat__meter" role="progressbar" aria-label="Fuel" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"></div>
-                    </div>
-                    <div class="stat" data-stat="joy" data-segment="heart">
-                        <svg class="stat__icon pixel" viewBox="0 0 8 8" aria-hidden="true"><path d="M1 1h2v1h2V1h2v1h1v3h-1v1h-1v1h-1v1H3V7H2V6H1V5H0V2h1z"/></svg>
-                        <span class="stat__label">Joy</span>
-                        <span class="stat__alert" aria-hidden="true">!</span>
-                        <div class="stat__meter" role="progressbar" aria-label="Joy" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"></div>
-                    </div>
-                    <div class="stat" data-stat="shine" data-segment="block">
-                        <svg class="stat__icon pixel" viewBox="0 0 8 8" aria-hidden="true"><path d="M3 0h2v2h1v1h2v2H6v1H5v2H3V6H2V5H0V3h2V2h1z"/></svg>
-                        <span class="stat__label">Shine</span>
-                        <span class="stat__alert" aria-hidden="true">!</span>
-                        <div class="stat__meter" role="progressbar" aria-label="Shine" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"></div>
-                    </div>
-                    <div class="stat" data-stat="charge" data-segment="block">
-                        <svg class="stat__icon pixel" viewBox="0 0 8 8" aria-hidden="true"><path d="M4 0h3v1H4zM3 1h3v1H3zM2 2h3v1H2zM1 3h6v1H1zM3 4h3v1H3zM2 5h3v1H2zM1 6h3v1H1zM1 7h2v1H1z"/></svg>
-                        <span class="stat__label">Charge</span>
-                        <span class="stat__alert" aria-hidden="true">!</span>
-                        <div class="stat__meter" role="progressbar" aria-label="Charge" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"></div>
-                    </div>
-                </div>
-            </section>
-
-            <!-- Status strip: unlit LCD icons that light up when something needs care -->
-            <div class="panel status" role="group" aria-label="Alerts">
-                <span class="status__item" data-status="hunger" role="img" aria-label="Hungry" title="Hungry" aria-hidden="true">
-                    <svg class="pixel" viewBox="0 0 8 8"><path d="M3 0h2v2h1v1h1v4h-1v1H2V7H1V3h1V2h1z"/></svg>
-                </span>
-                <span class="status__item" data-status="mess" role="img" aria-label="Mess to clean" title="Mess to clean" aria-hidden="true">
-                    <svg class="pixel" viewBox="0 0 8 8"><path d="M1 2h1v1H1zM2 1h1v1H2zM4 2h1v1H4zM5 1h1v1H5zM0 4h6v3H0zM6 5h1v1H6z"/></svg>
-                </span>
-                <span class="status__item" data-status="sleep" role="img" aria-label="Asleep" title="Asleep" aria-hidden="true">
-                    <svg class="pixel" viewBox="0 0 8 8"><path d="M1 1h6v1H1zM5 2h2v1H5zM4 3h2v1H4zM3 4h2v1H3zM2 5h2v1H2zM1 6h6v1H1z"/></svg>
-                </span>
-                <span class="status__item status__item--sick" data-status="sick" role="img" aria-label="Sick: Fuel or Charge is empty" title="Sick: Fuel or Charge is empty" aria-hidden="true">
-                    <svg class="pixel" viewBox="0 0 8 8"><path d="M3 0h2v3h3v2H5v3H3V5H0V3h3z"/></svg>
-                </span>
+            <div class="round" data-ui="round" role="group" aria-label="Storm">
+                <p class="round__score"><span data-ui="roundScore">0</span><span class="round__times" data-ui="roundTimes"></span></p>
+                <div class="round__cloud" data-ui="roundCloud" role="progressbar" aria-label="Cloud's temper" aria-valuemin="0" aria-valuemax="100"><div class="round__fill" data-ui="roundFill"></div></div>
+                <p class="round__time"><span data-ui="roundTime">35</span><span class="visually-hidden"> seconds left</span></p>
             </div>
 
-            <!-- Toast for messages when the robot is not out yet; shares the strip's slot -->
-            <div class="toast" data-ui="toast" aria-live="polite"></div>
-
-            <!-- Bolt Catch round HUD; also shares the strip's slot -->
-            <div class="panel mini-hud" data-ui="miniHud" hidden>
-                <span class="mini-hud__score">
-                    <svg class="pixel" viewBox="0 0 8 8" aria-hidden="true"><path d="M4 0h3v1H4zM3 1h3v1H3zM2 2h3v1H2zM1 3h6v1H1zM3 4h3v1H3zM2 5h3v1H2zM1 6h3v1H1zM1 7h2v1H1z"/></svg>
-                    <b data-ui="miniScore">0</b>
-                </span>
-                <span class="mini-hud__combo" data-ui="miniCombo">x1</span>
-                <span class="mini-hud__time" role="timer" data-ui="miniTimeLabel">20</span>
-                <span class="mini-hud__bar"><span class="mini-hud__fill" data-ui="miniTime"></span></span>
-            </div>
-
-            <!-- Corner: three equal square buttons; the log opens as a popover below them -->
-            <div class="corner">
-                <details class="log-panel">
-                    <summary class="panel icon-button" aria-label="Event log" title="Event log">
-                        <svg class="pixel" viewBox="0 0 8 8" aria-hidden="true"><path d="M0 1h1v1H0zM2 1h6v1H2zM0 3h1v1H0zM2 3h6v1H2zM0 5h1v1H0zM2 5h4v1H2z"/></svg>
-                        <svg class="pixel chevron" viewBox="0 0 5 3" aria-hidden="true"><path d="M0 0h1v1H0zM4 0h1v1H4zM1 1h1v1H1zM3 1h1v1H3zM2 2h1v1H2z"/></svg>
-                    </summary>
-                    <ul class="panel log" data-ui="eventLog"></ul>
-                </details>
-                <button type="button" class="panel icon-button" data-action="mute" data-ui="muteButton" aria-pressed="false" aria-label="Mute sound (M)" title="Mute sound (M)">
-                    <svg class="pixel icon-sound" viewBox="0 0 8 8" aria-hidden="true">
-                        <path d="M0 3h2v2H0zM2 2h1v4H2zM3 1h1v6H3z"/>
-                        <path class="icon-sound__waves" d="M5 3h1v2H5zM6 1h1v1H6zM7 2h1v4H7zM6 6h1v1H6z"/>
-                        <path class="icon-sound__off" d="M5 2h1v1H5zM7 2h1v1H7zM6 3h1v2H6zM5 5h1v1H5zM7 5h1v1H7z"/>
+            <div class="tools">
+                <button class="button button--stop" type="button" data-action="stopStorm">Stop</button>
+                <button class="tool tool--help" type="button" data-ui="guideButton" aria-haspopup="dialog" aria-label="How to play">
+                    <svg viewBox="0 0 48 48" aria-hidden="true">
+                        <path class="ink-line tool__question" fill="none" d="M16 18q0-9 8-9t8 8q0 5-5 8q-3 2-3 6"/>
+                        <circle cx="24" cy="39.500" r="3.500" fill="#17276b"/>
                     </svg>
                 </button>
-                <a href="https://github.com/cconsta1/tamagotchi" target="_blank" rel="noopener noreferrer" class="panel icon-button" aria-label="View source on GitHub" title="View source on GitHub">
-                    <svg viewBox="0 0 16 16" aria-hidden="true">
-                        <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/>
+                <button class="tool" type="button" data-ui="mute" data-action="toggleMute" aria-pressed="false" aria-label="Mute sound">
+                    <svg viewBox="0 0 48 48" aria-hidden="true">
+                        <path class="ink-line" fill="#ffd90f" d="M8 18h8l11-9v30l-11-9H8z"/>
+                        <path class="tool__waves ink-line" fill="none" d="M33 18q5 6 0 12M38 13q9 11 0 22"/>
+                        <path class="tool__cross ink-line" fill="none" d="M34 19l10 10M44 19L34 29"/>
                     </svg>
-                </a>
+                </button>
+                <button class="album-button" type="button" data-ui="albumButton" aria-haspopup="dialog">
+                    <span class="album-button__label">Album</span>
+                    <span class="album-button__count" data-ui="albumCount">0/64</span>
+                </button>
             </div>
+        </header>
+
+        <p class="caption" data-ui="caption" role="status" aria-live="polite"></p>
+
+        <!-- The canvas draws inside these boxes. UI.js measures them -->
+        <div class="play" data-ui="play">
+            <div class="logo" data-ui="logo" aria-hidden="true"></div>
+            <button class="button prompt prompt--egg" type="button" data-action="peelEgg">Peel the egg</button>
+            <button class="button prompt prompt--dead" type="button" data-action="revive">Stick it back on</button>
         </div>
+        <div class="sheet" data-ui="sheet" role="group" aria-label="Sticker sheet"></div>
+    </main>
 
-        <div class="countdown" data-ui="countdown" aria-live="assertive"></div>
-        <section class="panel mini-end" data-ui="miniEnd" role="dialog" aria-labelledby="mini-end-title" hidden>
-            <p class="mini-end__title" id="mini-end-title">Bolt Catch</p>
-            <p class="mini-end__badge" data-ui="miniEndBadge" hidden>New best!</p>
-            <p class="mini-end__score" data-ui="miniEndScore">0</p>
-            <p class="mini-end__best" data-ui="miniEndBest">Best 0</p>
-            <ul class="mini-end__stats" data-ui="miniEndStats"></ul>
-            <div class="mini-end__buttons">
-                <button type="button" class="cta" data-action="playAgain" data-ui="playAgainButton">Play again</button>
-                <button type="button" class="cta cta--soft" data-action="playDone">Done</button>
-            </div>
-        </section>
-
-        <!-- Speech bubble above the robot -->
-        <div class="bubble" data-ui="bubble" aria-live="polite"><span data-ui="bubbleText"></span></div>
-
-        <!-- Bottom: main call to action, then the console (dock and A, B, C keys) -->
-        <div class="bottom">
-            <button type="button" class="cta" data-action="deploy" data-ui="deployButton">Deploy egg</button>
-            <button type="button" class="cta" data-action="reboot" data-ui="rebootButton" hidden>Reboot</button>
-
-            <div class="console">
-                <nav class="panel dock" aria-label="Care actions" data-ui="dock">
-                    <button type="button" class="dock__button" data-action="feed" aria-keyshortcuts="1">
-                        <svg class="pixel" viewBox="0 0 8 8" aria-hidden="true"><path fill-rule="evenodd" d="M3 0h2v1H3zM1 1h6v7H1zM2 2h4v5H2zM3 3h2v1H3zM3 5h2v1H3z"/></svg>
-                        <span>Feed</span><kbd>1</kbd>
-                    </button>
-                    <button type="button" class="dock__button" data-action="play" aria-keyshortcuts="2">
-                        <svg class="pixel" viewBox="0 0 8 8" aria-hidden="true"><path fill-rule="evenodd" d="M1 2h6v1H1zM0 3h8v3H0zM0 6h3v1H0zM5 6h3v1H5zM2 3h1v3H2zM1 4h1v1H1zM3 4h1v1H3zM5 3h1v1H5zM6 4h1v1H6z"/></svg>
-                        <span>Play</span><kbd>2</kbd>
-                    </button>
-                    <button type="button" class="dock__button" data-action="clean" aria-keyshortcuts="3">
-                        <svg class="pixel" viewBox="0 0 8 8" aria-hidden="true"><path d="M3 0h2v2h1v1h2v2H6v1H5v2H3V6H2V5H0V3h2V2h1z"/></svg>
-                        <span>Clean</span><kbd>3</kbd>
-                    </button>
-                    <button type="button" class="dock__button" data-action="sleep" aria-keyshortcuts="4" data-ui="sleepButton">
-                        <svg class="pixel" viewBox="0 0 8 8" aria-hidden="true"><path d="M2 0h3v1H2zM1 1h2v1H1zM0 2h2v3H0zM0 5h3v1H0zM7 5h1v1H7zM1 6h6v1H1zM2 7h4v1H2z"/></svg>
-                        <span data-ui="sleepLabel">Sleep</span><kbd>4</kbd>
-                    </button>
-                </nav>
-
-                <!-- A cycles the dock, B confirms, C cancels or mutes -->
-                <div class="keys" role="group" aria-label="Device buttons">
-                    <button type="button" class="key" data-key="a" aria-label="A: select the next action" title="A: select">A</button>
-                    <button type="button" class="key" data-key="b" aria-label="B: confirm" title="B: confirm">B</button>
-                    <button type="button" class="key" data-key="c" aria-label="C: cancel, or mute" title="C: cancel or mute">C</button>
-                </div>
-            </div>
-        </div>
+    <div class="loader" data-ui="loader" role="status">
+        <div class="logo" data-ui="loaderLogo" aria-hidden="true"></div>
+        <div class="loader__bar"><div class="loader__fill" data-ui="loaderFill"></div></div>
+        <p class="loader__label" data-ui="loaderLabel">Printing stickers</p>
     </div>
 
-    <script type="module" src="./script.js"></script>
+    <dialog class="album" data-ui="album" aria-labelledby="album-title">
+        <div class="album__head">
+            <h2 class="album__title" id="album-title">My album</h2>
+            <button class="button" type="button" data-ui="albumClose">Close</button>
+        </div>
+        <p class="album__note" data-ui="albumNote"></p>
+        <button class="button album__guide" type="button" data-ui="albumGuide">How to play</button>
+        <ul class="album__grid" data-ui="albumGrid"></ul>
+    </dialog>
+
+    <dialog class="album guide" data-ui="guide" aria-labelledby="guide-title">
+        <div class="album__head">
+            <h2 class="album__title" id="guide-title">How to play</h2>
+            <button class="button" type="button" data-ui="guideClose">Close</button>
+        </div>
+        <!-- UI.js draws the sticker named in data-icon beside each line -->
+        <ul class="guide__list">
+            <li data-icon="egg"><strong>Hatch it.</strong> Drag a corner of the egg to peel it, or tap it three times.</li>
+            <li data-icon="berry"><strong>Feed it.</strong> Drag a snack onto the robot. It turns into what it eats: the newest snack is the hat, the one before is the body.</li>
+            <li data-icon="ball"><strong>Play.</strong> Throw the ball at it, tap it to pet it, or pick it up. You can grab the big words and throw them too.</li>
+            <li data-icon="soap"><strong>Wash it.</strong> Rub it with the soap. Peel any mess off the grass.</li>
+            <li data-icon="moon"><strong>Put it to bed.</strong> Stick the moon in the sky. Peel it off to wake the robot.</li>
+            <li data-icon="storm"><strong>Beat the storm.</strong> Drag out the storm cloud, then flick the robot's words up at it until it cheers up.</li>
+        </ul>
+        <p class="guide__note">The four round stickers at the top are its needs. They peel off as it gets hungry, bored, dirty or tired. Tap one to see what helps. Drag the sky to look around, and try to fill the album with all 64 robots.</p>
+    </dialog>
+
+    <dialog class="result" data-ui="result" aria-labelledby="result-title">
+        <h2 class="result__title" id="result-title" data-ui="resultTitle">Clear skies!</h2>
+        <p class="result__score" data-ui="resultScore">0</p>
+        <p class="result__note" data-ui="resultNote"></p>
+        <div class="result__buttons">
+            <button class="button button--main" type="button" data-action="stormAgain">Play again</button>
+            <button class="button" type="button" data-action="stormDone">Done</button>
+        </div>
+    </dialog>
+
+    <noscript>Sticker Bot needs JavaScript to run.</noscript>
+    <script type="module" src="script.js"></script>
 </body>
 
 </html>

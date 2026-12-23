@@ -1,162 +1,134 @@
 import * as THREE from 'three'
 import gsap from 'gsap'
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import Experience from './Experience.js'
 
+// A window onto a toy box. The eye can move, but the lens shifts to match, so the plane
+// the game is played on (z = 0) always lines up with the page. Everything in front of it
+// or behind it slides: real depth, and a finger still lands exactly where it points
 export default class Camera
 {
     constructor()
     {
         this.experience = new Experience()
-        this.sizes = this.experience.sizes
-        this.scene = this.experience.scene
-        this.canvas = this.experience.canvas
-        this.time = this.experience.time
         this.config = this.experience.config.camera
+        this.time = this.experience.time
+        this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-        this.setInstance()
-        this.setControls()
-        this.setMoments()
-        this.setDebug()
+        // Setup
+        this.trauma = { value: 0 }
+        this.rect = { left: - 1, right: 1, top: 1, bottom: - 1 }
+        this.eye = new THREE.Vector2(0, this.config.height)
+        this.rest = this.eye.clone() // Where scenery is laid out from
+        this.orbit = new THREE.Vector2() // Where a drag has pushed the eye
+        this.orbitIdle = 0
+        this.glance = new THREE.Vector2() // A small sway toward the mouse
+
+        this.instance = this.createInstance()
+        this.front = this.createInstance() // The hand and the sheet, never sways
+        this.front.position.set(0, this.config.height, this.config.distance)
     }
 
-    setInstance()
+    createInstance()
     {
-        this.instance = new THREE.PerspectiveCamera(this.config.fov, this.sizes.width / this.sizes.height, 0.1, 150)
-        this.instance.position.fromArray(this.config.position)
-        this.scene.add(this.instance)
-        this.updateFov()
-        this.instance.updateProjectionMatrix()
+        const camera = new THREE.PerspectiveCamera()
+        camera.position.set(0, this.config.height, this.config.distance)
+        return camera
     }
 
-    // Portrait screens get a taller view so the island still fits across
-    updateFov()
+    // World rectangle to show, measured at z = 0
+    frame(left, right, top, bottom)
     {
-        const aspect = this.sizes.width / this.sizes.height
-        const halfTan = Math.tan(THREE.MathUtils.degToRad(this.config.fov * 0.5)) / Math.min(1, Math.max(aspect, 0.8))
-        this.instance.fov = THREE.MathUtils.radToDeg(Math.atan(halfTan) * 2)
+        this.rect.left = left
+        this.rect.right = right
+        this.rect.top = top
+        this.rect.bottom = bottom
+        this.project(this.instance)
+        this.project(this.front)
     }
 
-    // Orbit with limits: no pan, gentle zoom, stay above the floor
-    setControls()
+    // An off-centre frustum whose cut at z = 0 is exactly the rectangle
+    project(camera)
     {
-        this.controls = new OrbitControls(this.instance, this.canvas)
-        this.controls.target.fromArray(this.config.target)
-        this.controls.enableDamping = true
-        this.controls.dampingFactor = 0.08
-        this.controls.enablePan = false
-        this.controls.zoomSpeed = 0.6
-        this.controls.minDistance = this.config.minDistance
-        this.controls.maxDistance = this.config.maxDistance
-        this.controls.minPolarAngle = Math.PI / 4.2
-        this.controls.maxPolarAngle = Math.PI / 2.1
-        this.controls.minAzimuthAngle = - Math.PI / 2.3
-        this.controls.maxAzimuthAngle = Math.PI / 2.3
-        this.controls.update()
+        const { near, far, distance } = this.config
+        const { x, y } = camera.position
+        const ratio = near / distance
+        camera.projectionMatrix.makePerspective(
+            (this.rect.left - x) * ratio,
+            (this.rect.right - x) * ratio,
+            (this.rect.top - y) * ratio,
+            (this.rect.bottom - y) * ratio,
+            near,
+            far
+        )
+        camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
     }
 
-    // Dolly and shake are an offset added after the controls, and removed before them
-    setMoments()
+    // The point at depth z that shows up where (x, y) is on the page
+    reach(x, y, z, target, eye = this.eye)
     {
-        this.moments = {
-            dolly: 0, // 0 is the orbit distance, 0.3 is 30% closer
-            shake: 0,
-            offset: new THREE.Vector3(),
-            reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches
-        }
+        const ratio = (this.config.distance - z) / this.config.distance
+        target.x = eye.x + (x - eye.x) * ratio
+        target.y = eye.y + (y - eye.y) * ratio
+        return target
     }
 
-    setDebug()
+    // Dragging empty space looks around the planet
+    look(x, y)
     {
-        const debug = this.experience.debug
-        if(!debug.active)
+        const { orbit } = this.config
+        this.orbit.x = THREE.MathUtils.clamp(this.orbit.x + x, - orbit[0], orbit[0])
+        this.orbit.y = THREE.MathUtils.clamp(this.orbit.y + y, - orbit[1], orbit[1])
+        this.orbitIdle = this.config.orbitHold
+    }
+
+    shake(strength = 0.1)
+    {
+        if(this.reducedMotion)
         {
             return
         }
 
-        this.debugFolder = debug.ui.addFolder('Camera')
-        this.debugFolder.add(this.moments, 'reducedMotion')
-        this.debugFolder.add({ dollyIn: () => this.dollyIn() }, 'dollyIn')
-        this.debugFolder.add({ shake: () => this.shake(0.3) }, 'shake')
-        this.debugFolder.add({ release: () => this.release() }, 'release').name('resetView')
-    }
-
-    // Lean in a little, then settle back
-    dollyIn(amount = 0.22, hold = 1.6)
-    {
-        if(this.moments.reducedMotion)
-        {
-            return
-        }
-
-        gsap.killTweensOf(this.moments, 'dolly')
-        gsap.timeline()
-            .to(this.moments, { dolly: amount, duration: 0.9, ease: 'power2.out' })
-            .to(this.moments, { dolly: 0, duration: 1.4, ease: 'power2.inOut' }, `+=${hold}`)
-    }
-
-    shake(strength = 0.25)
-    {
-        if(this.moments.reducedMotion)
-        {
-            return
-        }
-
-        gsap.killTweensOf(this.moments, 'shake')
-        gsap.fromTo(this.moments, { shake: strength }, { shake: 0, duration: 0.45, ease: 'power2.out' })
-    }
-
-    // Glide to a framing with the controls off, e.g. the mini-game view
-    moveTo(position, target, duration = 1.2)
-    {
-        this.releaseCall?.kill()
-        this.controls.enabled = false
-        gsap.to(this.instance.position, { x: position.x, y: position.y, z: position.z, duration, ease: 'power2.inOut', overwrite: true })
-        gsap.to(this.controls.target, { x: target.x, y: target.y, z: target.z, duration, ease: 'power2.inOut', overwrite: true })
-    }
-
-    // Back to the orbit framing and the controls
-    release(duration = 1.2)
-    {
-        const position = new THREE.Vector3().fromArray(this.config.position)
-        const target = new THREE.Vector3().fromArray(this.config.target)
-        this.moveTo(position, target, duration)
-        this.releaseCall = gsap.delayedCall(duration, () =>
-        {
-            this.releaseCall = null
-            this.controls.enabled = true
-        })
-    }
-
-    resize()
-    {
-        this.instance.aspect = this.sizes.width / this.sizes.height
-        this.updateFov()
-        this.instance.updateProjectionMatrix()
+        gsap.killTweensOf(this.trauma)
+        this.trauma.value = strength
+        gsap.to(this.trauma, { value: 0, duration: 0.4, ease: 'power2.out' })
     }
 
     update()
     {
-        const moments = this.moments
+        const delta = this.time.delta * 0.001
+        const { sway, height, distance } = this.config
 
-        // Let the controls see the plain orbit position
-        this.instance.position.sub(moments.offset)
-        this.controls.update()
-
-        // Dolly toward the target, plus a little random shake
-        moments.offset.subVectors(this.controls.target, this.instance.position).multiplyScalar(moments.dolly)
-        if(moments.shake > 0)
+        // Drift back to the middle once nobody is looking around
+        this.orbitIdle = Math.max(0, this.orbitIdle - delta)
+        if(this.orbitIdle === 0)
         {
-            moments.offset.x += (Math.random() - 0.5) * moments.shake
-            moments.offset.y += (Math.random() - 0.5) * moments.shake
-            moments.offset.z += (Math.random() - 0.5) * moments.shake
+            this.orbit.multiplyScalar(Math.exp(- delta * 1.2))
         }
-        this.instance.position.add(moments.offset)
+
+        const { screen, isInside, isTouch } = this.experience.pointer
+        const { width, height: tall } = this.experience.sizes
+        const follow = isInside && !isTouch && !this.reducedMotion
+        this.glance.x = follow ? (screen.x / width - 0.5) * sway : this.reducedMotion ? 0 : Math.sin(this.time.elapsed * 0.0004) * sway * 0.35
+        this.glance.y = follow ? (0.5 - screen.y / tall) * sway * 0.6 : 0
+
+        const blend = 1 - Math.exp(- delta * 5)
+        this.eye.x += (this.orbit.x + this.glance.x - this.eye.x) * blend
+        this.eye.y += (height + this.orbit.y + this.glance.y - this.eye.y) * blend
+
+        this.instance.position.set(this.eye.x, this.eye.y, distance)
+        this.project(this.instance)
+
+        // Shaking after the projection moves the whole picture, not just the depth
+        const amount = this.trauma.value
+        if(amount)
+        {
+            this.instance.position.x += (Math.random() - 0.5) * 2 * amount
+            this.instance.position.y += (Math.random() - 0.5) * 2 * amount
+        }
     }
 
     destroy()
     {
-        this.releaseCall?.kill()
-        this.controls.dispose()
+        gsap.killTweensOf(this.trauma)
     }
 }

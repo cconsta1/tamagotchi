@@ -1,10 +1,8 @@
 import * as THREE from 'three'
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import Experience from './Experience.js'
 
+// Two layers: the world, then the sheet and whatever is in your hand on top of it
 export default class Renderer
 {
     constructor()
@@ -13,122 +11,90 @@ export default class Renderer
         this.canvas = this.experience.canvas
         this.sizes = this.experience.sizes
         this.scene = this.experience.scene
+        this.front = this.experience.front
         this.camera = this.experience.camera
-        this.debug = this.experience.debug
-        this.config = this.experience.config.render
-
-        // Debug
-        if(this.debug.active)
-        {
-            this.debugFolder = this.debug.ui.addFolder('Renderer')
-        }
 
         this.setInstance()
-        this.setPostProcess()
+        this.setReflections()
+        this.setDebug()
     }
 
     setInstance()
     {
         this.instance = new THREE.WebGLRenderer({
             canvas: this.canvas,
-            antialias: true,
+            antialias: true, // Sticker edges use the MSAA samples through alpha to coverage
             powerPreference: 'high-performance'
         })
-        this.instance.outputColorSpace = THREE.SRGBColorSpace
-        this.instance.toneMapping = {
-            neutral: THREE.NeutralToneMapping,
-            aces: THREE.ACESFilmicToneMapping,
-            agx: THREE.AgXToneMapping
-        }[this.config.toneMapping]
-        this.instance.toneMappingExposure = this.config.toneMappingExposure
+        this.instance.autoClear = false
+        this.instance.toneMapping = THREE.NeutralToneMapping // Keeps bright colours bright
         this.instance.shadowMap.enabled = true
         this.instance.shadowMap.type = THREE.PCFShadowMap
-        this.instance.setSize(this.sizes.width, this.sizes.height)
-        this.instance.setPixelRatio(this.sizes.pixelRatio)
-
-        // Debug
-        if(this.debug.active)
-        {
-            this.debugFolder
-                .add(this.instance, 'toneMapping', {
-                    ACESFilmic: THREE.ACESFilmicToneMapping,
-                    AgX: THREE.AgXToneMapping,
-                    Neutral: THREE.NeutralToneMapping
-                })
-            this.debugFolder.add(this.instance, 'toneMappingExposure').min(0.3).max(2).step(0.01)
-        }
+        this.resize()
     }
 
-    // Render pass, subtle bloom on emissive things only, then tone mapping and sRGB
-    setPostProcess()
+    // A soft studio to reflect: this is what makes the plastic look like plastic
+    setReflections()
     {
-        this.postProcess = {}
+        const generator = new THREE.PMREMGenerator(this.instance)
+        const room = new RoomEnvironment()
+        this.reflections = generator.fromScene(room, 0.04)
+        room.dispose()
+        generator.dispose()
 
-        // Multisampled half float target keeps antialiasing and HDR values for bloom
-        this.postProcess.renderTarget = new THREE.WebGLRenderTarget(this.sizes.width, this.sizes.height, {
-            type: THREE.HalfFloatType,
-            samples: 4
-        })
-        this.postProcess.composer = new EffectComposer(this.instance, this.postProcess.renderTarget)
-        this.postProcess.composer.setSize(this.sizes.width, this.sizes.height)
-        this.postProcess.composer.setPixelRatio(this.sizes.pixelRatio)
+        this.scene.environment = this.reflections.texture
+        this.front.environment = this.reflections.texture
+    }
 
-        this.postProcess.renderPass = new RenderPass(this.scene, this.camera.instance)
-        this.postProcess.composer.addPass(this.postProcess.renderPass)
-
-        const bloom = this.config.bloom
-        this.postProcess.bloomPass = new UnrealBloomPass(
-            new THREE.Vector2(this.sizes.width, this.sizes.height),
-            bloom.strength,
-            bloom.radius,
-            bloom.threshold
-        )
-        this.postProcess.composer.addPass(this.postProcess.bloomPass)
-
-        this.postProcess.outputPass = new OutputPass()
-        this.postProcess.composer.addPass(this.postProcess.outputPass)
-
-        // Quality: off on small screens
-        this.postProcess.enabled = this.sizes.width >= this.config.postMinWidth
-
-        // Debug
-        if(this.debug.active)
+    setDebug()
+    {
+        const debug = this.experience.debug
+        if(debug.active)
         {
-            this.debugFolder.add(this.postProcess, 'enabled').name('postProcess')
-            this.debugFolder.add(this.postProcess.bloomPass, 'enabled').name('bloom')
-            this.debugFolder.add(this.postProcess.bloomPass, 'strength').min(0).max(2).step(0.01).name('bloomStrength')
-            this.debugFolder.add(this.postProcess.bloomPass, 'radius').min(0).max(1.5).step(0.01).name('bloomRadius')
-            this.debugFolder.add(this.postProcess.bloomPass, 'threshold').min(0).max(3).step(0.01).name('bloomThreshold')
+            this.debugFolder = debug.ui.addFolder('Renderer')
+            this.debugFolder.add(this.instance.info.memory, 'textures').listen().disable()
+            this.debugFolder.add(this.instance.info.memory, 'geometries').listen().disable()
         }
     }
 
     resize()
     {
-        this.instance.setSize(this.sizes.width, this.sizes.height)
         this.instance.setPixelRatio(this.sizes.pixelRatio)
-
-        this.postProcess.composer.setSize(this.sizes.width, this.sizes.height)
-        this.postProcess.composer.setPixelRatio(this.sizes.pixelRatio)
+        this.instance.setSize(this.sizes.width, this.sizes.height)
     }
 
     update()
     {
-        if(this.postProcess.enabled)
-        {
-            this.postProcess.composer.render()
-        }
-        else
-        {
-            this.instance.render(this.scene, this.camera.instance)
-        }
+        this.instance.clear()
+        this.instance.render(this.scene, this.camera.instance)
+        this.instance.clearDepth()
+        this.instance.render(this.front, this.camera.front)
+    }
+
+    // Draw one small square of another scene and copy it out. The frame is put back
+    // straight away, so nothing shows on the page
+    capture(scene, camera, size, background)
+    {
+        const pixels = Math.round(size * this.sizes.pixelRatio)
+        this.instance.setViewport(0, 0, size, size)
+        this.instance.setScissor(0, 0, size, size)
+        this.instance.setScissorTest(true)
+        this.instance.setClearColor(background)
+        this.instance.clear()
+        this.instance.render(scene, camera)
+
+        const picture = document.createElement('canvas')
+        picture.width = picture.height = pixels
+        picture.getContext('2d').drawImage(this.canvas, 0, this.canvas.height - pixels, pixels, pixels, 0, 0, pixels, pixels)
+
+        this.instance.setScissorTest(false)
+        this.instance.setViewport(0, 0, this.sizes.width, this.sizes.height)
+        return picture.toDataURL()
     }
 
     destroy()
     {
-        this.postProcess.composer.dispose()
-        this.postProcess.renderTarget.dispose()
-        this.postProcess.bloomPass.dispose()
-        this.postProcess.outputPass.dispose()
+        this.reflections.dispose()
         this.instance.dispose()
     }
 }

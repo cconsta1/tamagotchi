@@ -1,14 +1,21 @@
-import * as THREE from 'three'
 import Experience from '../Experience.js'
 import EventEmitter from '../Utils/EventEmitter.js'
+import { art, FOODS, LABELS, nameOf, toSVG } from '../Art/Art.js'
+import glyphs from '../Art/glyphs.js'
 
-const KEYS = { Digit1: 'feed', Digit2: 'play', Digit3: 'clean', Digit4: 'sleep', Numpad1: 'feed', Numpad2: 'play', Numpad3: 'clean', Numpad4: 'sleep', KeyM: 'mute', Escape: 'quit' }
-const STEER_KEYS = { ArrowLeft: - 1, KeyA: - 1, ArrowRight: 1, KeyD: 1 }
-const SVG_NS = 'http://www.w3.org/2000/svg'
-const PIXEL_HEART = 'M1 0h2v1h1V0h2v1h1v2h-1v1h-1v1h-1v1H3V5H2V4H1V3H0V1h1z'
+const BADGES = {
+    tummy: { icon: 'ramen', label: 'Tummy', colour: '#ffe9a3' },
+    fun: { icon: 'ball', label: 'Fun', colour: '#ffd3e3' },
+    clean: { icon: 'soap', label: 'Clean', colour: '#c9f1ff' },
+    rest: { icon: 'moon', label: 'Rest', colour: '#cdd6ff' }
+}
+const RADIUS = 58 // Badge, in its own drawing units
+const TOOLS = { soap: 'Soap: wash it', ball: 'Ball: play catch', moon: 'Moon: put it to bed', storm: 'Storm cloud: shout it down' }
+const BLANK = '#dde6f1'
+const PAGES = ['#ffd90f', '#7fd4f7', '#ffb0cc', '#9fe5a6', '#ffbf80', '#c9f1ff', '#ffa3ad', '#cfc6ff']
 
-// Owns all the DOM: loader, HUD, speech bubble, toast, log
-// Talks to the game only through events: 'action' out, game events in
+// The only class that touches the DOM. It also measures the page, so CSS decides
+// where the play area and the sticker sheet go and the 3D side follows
 export default class UI extends EventEmitter
 {
     constructor()
@@ -16,692 +23,536 @@ export default class UI extends EventEmitter
         super()
 
         this.experience = new Experience()
+        this.config = this.experience.config
         this.resources = this.experience.resources
-        this.world = this.experience.world
-        this.camera = this.experience.camera
         this.sizes = this.experience.sizes
         this.time = this.experience.time
-        this.config = this.experience.config
+        this.world = this.experience.world
+        this.canvas = this.experience.canvas
 
         // Setup
-        this.state = 'egg'
-        this.bubble = { timer: 0, age: 0, position: new THREE.Vector3() }
-        this.toast = { timer: 0 }
-        this.countdown = { timer: 0 }
-        this.steer = { left: false, right: false, axis: 0 }
-        this.mini = { score: - 1, multiplier: - 1, timeLeft: - 1 }
-        this.statValues = {}
-        this.cursor = { index: 0, visible: false }
+        this.elements = {}
+        for(const element of document.querySelectorAll('[data-ui]'))
+        {
+            this.elements[element.dataset.ui] = element
+        }
+        this.state = 'loading'
+        this.captionTimer = 0
+        this.found = new Set()
+        this.lastFound = null
+        this.portraits = [] // Pictures the album is still waiting for
+        this.hud = { score: - 1, health: - 1, seconds: - 1, multiplier: - 1 }
 
-        this.setElements()
-        this.setStats()
-        this.setStatus()
+        this.setLogo()
+        this.setBadges()
+        this.setGuide()
+        this.setSlots()
         this.setLoader()
         this.setButtons()
-        this.setKeys()
         this.setKeyboard()
+        this.setDialogs()
+        this.measure()
+        this.setObserver()
 
-        // Game events once the world exists
         this.world.on('ready.ui', () =>
         {
-            this.setGameEvents()
-            this.hideLoader()
+            this.setGame()
+            this.elements.loader.classList.add('is-done')
         })
     }
 
-    setElements()
+    /**
+     * Drawings
+     */
+    // The logo is drawn from outlines, so it is right before any font has loaded
+    setLogo()
     {
-        const find = (name) => document.querySelector(`[data-ui="${name}"]`)
-
-        this.elements = {
-            loader: find('loader'),
-            hud: find('hud'),
-            loaderFill: find('loaderFill'),
-            loaderLabel: find('loaderLabel'),
-            stageLabel: find('stageLabel'),
-            bubble: find('bubble'),
-            bubbleText: find('bubbleText'),
-            toast: find('toast'),
-            deployButton: find('deployButton'),
-            rebootButton: find('rebootButton'),
-            dock: find('dock'),
-            sleepButton: find('sleepButton'),
-            sleepLabel: find('sleepLabel'),
-            muteButton: find('muteButton'),
-            miniHud: find('miniHud'),
-            miniScore: find('miniScore'),
-            miniCombo: find('miniCombo'),
-            miniTime: find('miniTime'),
-            miniTimeLabel: find('miniTimeLabel'),
-            countdown: find('countdown'),
-            miniEnd: find('miniEnd'),
-            miniEndBadge: find('miniEndBadge'),
-            miniEndScore: find('miniEndScore'),
-            miniEndBest: find('miniEndBest'),
-            miniEndStats: find('miniEndStats'),
-            playAgainButton: find('playAgainButton'),
-            log: find('eventLog'),
-            actionButtons: [...document.querySelectorAll('[data-action]')],
-            dockButtons: [...document.querySelectorAll('.dock [data-action]')],
-            keys: [...document.querySelectorAll('[data-key]')]
-        }
-    }
-
-    // One LCD meter per stat: a row of chunky blocks, or pixel hearts for Joy
-    setStats()
-    {
-        const count = this.config.hud.segments
-        this.stats = {}
-
-        for(const element of document.querySelectorAll('[data-stat]'))
+        const draw = (word) =>
         {
-            const meter = element.querySelector('.stat__meter')
-            const segments = []
-            for(let i = 0; i < count; i++)
+            let x = 0
+            let path = ''
+            for(const letter of word)
             {
-                const segment = element.dataset.segment === 'heart' ? this.createHeart() : document.createElement('i')
-                segment.classList.add('segment', 'is-lit')
-                meter.append(segment)
-                segments.push(segment)
+                const { advance, shapes } = glyphs[letter]
+                for(const points of shapes.flat())
+                {
+                    for(let i = 0; i < points.length; i += 2)
+                    {
+                        path += `${i ? 'L' : 'M'}${Math.round(x + points[i])} ${Math.round(- points[i + 1])}`
+                    }
+                    path += 'Z'
+                }
+                x += advance
             }
-
-            this.stats[element.dataset.stat] = { element, meter, segments, lit: count }
+            return { path, width: x }
         }
+        const first = draw('STICKER')
+        const second = draw('BOT')
+        const line = ({ path }, x, y) => `<g transform="translate(${x} ${y}) rotate(-5)"><path d="${path}" class="logo__halo"/><path d="${path}" class="logo__ink"/><path d="${path}" fill-rule="evenodd" class="logo__fill"/></g>`
+        const indent = first.width - second.width * 0.92
+        const svg = `<svg viewBox="-170 -1270 ${Math.round(first.width + 340)} 2030">${line(first, 0, 0)}${line(second, indent, 600)}</svg>`
+        this.elements.logo.innerHTML = svg
+        this.elements.loaderLogo.innerHTML = svg
     }
 
-    createHeart()
+    // The guide shows the same stickers you are about to peel
+    setGuide()
     {
-        const svg = document.createElementNS(SVG_NS, 'svg')
-        svg.setAttribute('viewBox', '0 0 7 6')
-        svg.setAttribute('aria-hidden', 'true')
-        svg.classList.add('pixel', 'segment--heart')
-
-        const path = document.createElementNS(SVG_NS, 'path')
-        path.setAttribute('d', PIXEL_HEART)
-        svg.append(path)
-        return svg
-    }
-
-    // The status strip: unlit icons that light up, like the original toy's top row
-    setStatus()
-    {
-        this.status = {}
-        for(const element of document.querySelectorAll('[data-status]'))
+        for(const line of this.elements.guide.querySelectorAll('[data-icon]'))
         {
-            this.status[element.dataset.status] = { element, on: false }
+            line.insertAdjacentHTML('afterbegin', toSVG(art.item(line.dataset.icon), 56, 56, 'class="guide__icon" aria-hidden="true"'))
         }
     }
 
-    setStatusIcon(name, on)
+    openGuide()
     {
-        const item = this.status[name]
-        if(item.on === on)
+        const { guide } = this.elements
+        if(guide.open || this.state === 'loading' || this.state === 'storm')
         {
             return
         }
-
-        item.on = on
-        item.element.classList.toggle('is-on', on)
-        item.element.setAttribute('aria-hidden', String(!on))
+        guide.showModal()
+        guide.scrollTop = 0
     }
 
-    // Loading screen
+    // Round stickers. As a need drops, the corner folds back further
+    setBadges()
+    {
+        this.badges = {}
+        for(const name of this.config.stats.names)
+        {
+            const { icon, label, colour } = BADGES[name]
+            const button = document.createElement('button')
+            button.type = 'button'
+            button.className = 'badge'
+            button.dataset.action = `ask-${name}`
+            button.innerHTML = `<svg viewBox="-70 -70 140 140" aria-hidden="true">
+                <circle cx="2" cy="5" r="${RADIUS}" class="badge__print"/>
+                <g class="badge__ghost" transform="scale(.6)">${art.item(icon).markup}</g>
+                <clipPath id="badge-${name}"><path/></clipPath>
+                <g transform="rotate(42)">
+                    <g clip-path="url(#badge-${name})"><circle r="${RADIUS}" class="badge__paper"/><g transform="rotate(-42)"><circle r="${RADIUS - 9}" fill="${colour}"/><g transform="scale(.6)">${art.item(icon).markup}</g></g></g>
+                    <path class="badge__fold"/>
+                </g>
+            </svg>`
+            this.elements.badges.append(button)
+            this.badges[name] = { button, label, clip: button.querySelector('clipPath path'), fold: button.querySelector('.badge__fold') }
+            this.setBadge(name, this.config.stats.start[name])
+        }
+    }
+
+    setBadge(name, value)
+    {
+        const { button, label, clip, fold } = this.badges[name]
+        const peel = (1 - value / 100) * 1.1 // An empty one hangs on by half
+        const x = RADIUS * (1 - Math.max(0.04, peel))
+        const half = Math.sqrt(RADIUS * RADIUS - x * x)
+        clip.setAttribute('d', `M-80 -80H${x}V80H-80Z`)
+        fold.setAttribute('d', `M${x} ${- half}A${RADIUS} ${RADIUS} 0 ${x < 0 ? 1 : 0} 0 ${x} ${half}Z`)
+        button.setAttribute('aria-label', `${label} ${value} out of 100`)
+        button.classList.toggle('is-low', value < this.config.stats.low)
+    }
+
+    // Invisible buttons over the stickers: they hold the grid, the focus ring and the
+    // names for a screen reader. Fingers go straight through to the canvas
+    setSlots()
+    {
+        this.slots = this.config.sheet.items.map((name) =>
+        {
+            const button = document.createElement('button')
+            button.type = 'button'
+            button.className = 'slot'
+            button.dataset.action = name
+            button.setAttribute('aria-label', TOOLS[name] ?? `Feed ${LABELS[name]}`)
+            this.elements.sheet.append(button)
+            return button
+        })
+    }
+
+    /**
+     * Layout
+     */
+    measure()
+    {
+        const read = (element) =>
+        {
+            const { left, top, width, height } = element.getBoundingClientRect()
+            return { x: left, y: top, width, height }
+        }
+        const sheet = read(this.elements.sheet)
+        sheet.corner = parseFloat(getComputedStyle(this.elements.sheet).borderTopLeftRadius) || 20
+        const play = read(this.elements.play)
+        this.layout = {
+            width: this.sizes.width,
+            height: this.sizes.height,
+            side: getComputedStyle(this.elements.app).getPropertyValue('--side').trim() === '1',
+            play,
+            open: { x: 0, y: play.y, width: this.sizes.width, height: this.sizes.height - play.y }, // Without the sheet
+            sheet,
+            slots: this.slots.map((slot) =>
+            {
+                const { x, y, width, height } = read(slot)
+                return { x: x + width / 2, y: y + height / 2, size: Math.min(width, height) }
+            })
+        }
+    }
+
+    // The boxes can change without the window doing so: Safari may run us before the
+    // stylesheet has landed, and toolbars come and go. Ask for a new layout when they do
+    setObserver()
+    {
+        this.observer = new ResizeObserver(() =>
+        {
+            this.trigger('layout')
+        })
+        this.observer.observe(this.elements.app)
+        this.observer.observe(this.elements.play)
+        this.observer.observe(this.elements.sheet)
+        this.observer.observe(this.slots[0])
+    }
+
+    resize()
+    {
+        this.measure()
+    }
+
+    /**
+     * Loading
+     */
     setLoader()
     {
         this.resources.on('progress.ui', (ratio) =>
         {
             this.elements.loaderFill.style.transform = `scaleX(${ratio})`
-            this.elements.loaderLabel.textContent = `Loading ${Math.round(ratio * 100)}%`
         })
-
-        this.resources.on('error.ui', (source) =>
+        this.resources.on('error.ui', () =>
         {
-            this.elements.loaderLabel.textContent = `Could not load ${source.name}`
+            this.elements.loaderLabel.textContent = 'A sticker got stuck. Check your connection and reload.'
         })
     }
 
-    hideLoader()
-    {
-        this.elements.loaderFill.style.transform = 'scaleX(1)'
-        this.elements.loaderLabel.textContent = 'Ready'
-        this.elements.loader.classList.add('is-done')
-    }
-
-    // Every button with data-action becomes an 'action' event
+    /**
+     * Input
+     */
     setButtons()
     {
-        this.onButtonClick = (event) =>
+        // One listener for every button that is an action
+        this.onClick = (event) =>
         {
-            // A tap on the dock moves the A/B cursor there too
-            const index = this.elements.dockButtons.indexOf(event.currentTarget)
-            if(index !== - 1)
+            const button = event.target.closest('[data-action]')
+            if(!button)
             {
-                this.cursor.index = index
-                this.showCursor(this.cursor.visible)
+                return
             }
-
-            this.trigger('action', [event.currentTarget.dataset.action])
+            const { action } = button.dataset
+            if(action === 'stormAgain' || action === 'stormDone')
+            {
+                this.answered = true
+                this.elements.result.close()
+            }
+            this.trigger('action', [action])
         }
+        document.addEventListener('click', this.onClick)
 
-        for(const button of this.elements.actionButtons)
+        this.elements.albumButton.onclick = () => this.openAlbum()
+        this.elements.albumClose.onclick = () => this.elements.album.close()
+        this.elements.albumGuide.onclick = () =>
         {
-            button.addEventListener('click', this.onButtonClick)
+            this.elements.album.close()
+            this.openGuide()
         }
+        this.elements.guideButton.onclick = () => this.openGuide()
+        this.elements.guideClose.onclick = () => this.elements.guide.close()
     }
 
-    // A, B and C device keys
-    setKeys()
-    {
-        this.onKeyClick = (event) =>
-        {
-            this.pressKey(event.currentTarget.dataset.key)
-        }
-
-        for(const key of this.elements.keys)
-        {
-            key.addEventListener('click', this.onKeyClick)
-        }
-    }
-
-    // A cycles the dock, B confirms whatever the screen offers, C backs out or mutes
-    pressKey(key)
-    {
-        const state = this.state
-        this.trigger('press', [key]) // The game answers with the key's blip
-
-        if(key === 'a')
-        {
-            if(state === 'alive')
-            {
-                if(this.cursor.visible)
-                {
-                    this.cursor.index = (this.cursor.index + 1) % this.elements.dockButtons.length
-                }
-                this.showCursor(true)
-            }
-            return
-        }
-
-        if(key === 'b')
-        {
-            if(state === 'egg')
-            {
-                this.trigger('action', ['deploy'])
-            }
-            else if(state === 'dead')
-            {
-                this.trigger('action', ['reboot'])
-            }
-            else if(state === 'minigame' && !this.elements.miniEnd.hidden)
-            {
-                this.trigger('action', ['playAgain'])
-            }
-            else if(state === 'alive' && !this.cursor.visible)
-            {
-                this.showCursor(true)
-            }
-            else if(state === 'alive')
-            {
-                this.trigger('action', [this.elements.dockButtons[this.cursor.index].dataset.action])
-            }
-            return
-        }
-
-        if(state === 'minigame')
-        {
-            this.trigger('action', [this.elements.miniEnd.hidden ? 'quit' : 'playDone'])
-        }
-        else if(this.cursor.visible)
-        {
-            this.showCursor(false)
-        }
-        else
-        {
-            this.trigger('action', ['mute'])
-        }
-    }
-
-    showCursor(visible)
-    {
-        this.cursor.visible = visible
-        this.elements.dock.classList.toggle('has-cursor', visible)
-        const buttons = this.elements.dockButtons
-        for(let i = 0; i < buttons.length; i++)
-        {
-            buttons[i].classList.toggle('is-selected', visible && i === this.cursor.index)
-        }
-    }
-
-    // 1 to 4 for the dock, M to mute, arrows or A and D to steer in Bolt Catch
     setKeyboard()
     {
         this.onKeyDown = (event) =>
         {
-            const typing = event.target.closest && event.target.closest('input, textarea, select, .lil-gui')
-            if(typing || event.metaKey || event.ctrlKey || event.altKey)
+            if(event.repeat || event.metaKey || event.ctrlKey || event.altKey || document.querySelector('dialog[open]'))
             {
                 return
             }
-
-            if(this.setSteerKey(event.code, true))
+            if(event.code === 'KeyM')
+            {
+                this.trigger('action', ['toggleMute'])
+            }
+            else if(event.code === 'KeyA')
+            {
+                this.openAlbum()
+            }
+            else if(event.code === 'KeyH')
+            {
+                this.openGuide()
+            }
+            else if(this.state === 'storm' && event.code === 'Escape')
+            {
+                this.trigger('action', ['stopStorm'])
+            }
+            else if(this.state === 'storm' && event.code === 'Space')
             {
                 event.preventDefault()
-                return
-            }
-
-            const action = KEYS[event.code]
-            if(action && !event.repeat)
-            {
-                this.trigger('action', [action])
+                this.trigger('action', ['lob'])
             }
         }
-
-        this.onKeyUp = (event) =>
-        {
-            this.setSteerKey(event.code, false)
-        }
-
-        // Let go of everything when the window loses focus
-        this.onBlur = () =>
-        {
-            this.setSteerKey('ArrowLeft', false)
-            this.setSteerKey('ArrowRight', false)
-        }
-
         window.addEventListener('keydown', this.onKeyDown)
-        window.addEventListener('keyup', this.onKeyUp)
-        window.addEventListener('blur', this.onBlur)
     }
 
-    // Returns true when the key steers
-    setSteerKey(code, pressed)
+    setDialogs()
     {
-        const direction = STEER_KEYS[code]
-        if(!direction || (pressed && this.state !== 'minigame'))
+        // A click on the backdrop lands on the dialog itself
+        for(const dialog of [this.elements.album, this.elements.guide])
         {
-            return false
+            dialog.onclick = (event) =>
+            {
+                const { left, right, top, bottom } = dialog.getBoundingClientRect()
+                const outside = event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom
+                if(event.target === dialog && outside)
+                {
+                    dialog.close()
+                }
+            }
         }
 
-        this.steer[direction < 0 ? 'left' : 'right'] = pressed
-        const axis = (this.steer.right ? 1 : 0) - (this.steer.left ? 1 : 0)
-        if(axis !== this.steer.axis)
+        // Escape closes the result too, which means Done
+        this.elements.result.onclose = () =>
         {
-            this.steer.axis = axis
-            this.trigger('steer', [axis])
+            if(!this.answered)
+            {
+                this.trigger('action', ['stormDone'])
+            }
         }
-        return true
     }
 
-    setGameEvents()
+    /**
+     * From the game
+     */
+    setGame()
     {
-        this.game = this.world.game
-
-        this.game.on('stateChange.ui', (state) =>
+        const { game } = this.world
+        game.on('stateChange.ui', (state) =>
         {
             this.setState(state)
         })
-
-        this.game.on('statsChange.ui', (stats) =>
+        game.on('statsChange.ui', (stats) =>
         {
-            this.updateStats(stats)
+            for(const name in this.badges)
+            {
+                this.setBadge(name, stats[name])
+            }
         })
-
-        this.game.on('stageChange.ui', (stage) =>
+        game.on('message.ui', (text) =>
         {
-            this.setStage(stage)
+            this.say(text)
         })
-
-        this.game.on('sleepChange.ui', (sleeping) =>
+        game.on('albumChange.ui', (found) =>
         {
-            this.setSleeping(sleeping)
+            this.setFound(found)
         })
-
-        this.game.on('message.ui', (text) =>
+        game.on('muteChange.ui', (muted) =>
         {
-            this.setMessage(text)
+            this.elements.mute.setAttribute('aria-pressed', muted)
         })
-
-        this.game.on('cursor.ui', (cursor) =>
+        game.on('cursor.ui', (cursor) =>
         {
-            this.experience.canvas.style.cursor = cursor
+            this.canvas.style.cursor = cursor
         })
-
-        this.game.on('muteChange.ui', (muted) =>
+        game.on('miniGameHud.ui', (hud) =>
         {
-            this.setMuted(muted)
+            this.setRound(hud)
         })
-
-        this.game.on('miniGameStart.ui', () =>
+        game.on('miniGameEnd.ui', (result) =>
         {
-            this.startMiniGame()
+            this.showResult(result)
         })
-
-        this.game.on('miniGameCountdown.ui', (count) =>
-        {
-            this.setCountdown(count)
-        })
-
-        this.game.on('miniGameHud.ui', (hud) =>
-        {
-            this.setMiniHud(hud)
-        })
-
-        this.game.on('miniGameEnd.ui', (result) =>
-        {
-            this.showMiniEnd(result)
-        })
-
-        this.game.on('messChange.ui', (count) =>
-        {
-            this.setStatusIcon('mess', count > 0)
-        })
-
-        // The game may have restored a save before we listened
-        this.setState(this.game.state)
-        this.updateStats(this.game.petState.stats)
-        this.setStatusIcon('mess', this.game.mess.items.length > 0)
-        this.setStage(this.game.petState.getStage().name)
-        this.setSleeping(this.game.sleep !== 'awake')
-        this.setMessage(this.game.lastMessage)
-        this.setMuted(this.experience.sound.muted)
     }
 
     setState(state)
     {
         this.state = state
-
-        this.elements.deployButton.hidden = state !== 'egg'
-        this.elements.rebootButton.hidden = state !== 'dead'
-        for(const button of this.elements.dockButtons)
+        this.elements.app.dataset.state = state
+        const playing = state === 'alive'
+        for(const slot of this.slots)
         {
-            button.disabled = state !== 'alive'
+            slot.disabled = !playing
         }
-        this.elements.dock.hidden = state === 'minigame'
-        this.elements.hud.classList.toggle('is-minigame', state === 'minigame')
-        this.elements.hud.classList.toggle('is-dead', state === 'dead')
-        this.elements.hud.classList.toggle('is-unhatched', state === 'egg' || state === 'hatching')
+    }
 
-        // The cursor only means something while the dock works
-        if(state !== 'alive' && this.cursor.visible)
-        {
-            this.showCursor(false)
-        }
+    say(text)
+    {
+        const { caption } = this.elements
+        const { base, perCharacter } = this.config.captions
+        caption.textContent = text
+        caption.classList.remove('is-shown')
+        void caption.offsetWidth // Restart the slap when one message follows another
+        caption.classList.add('is-shown')
+        this.captionTimer = base + text.length * perCharacter
+    }
 
-        if(state === 'egg' || state === 'hatching')
+    // Runs every frame of a round, so only write what changed
+    setRound({ score, health, seconds, multiplier })
+    {
+        const { hud, elements } = this
+        if(score !== hud.score)
         {
-            this.elements.stageLabel.textContent = 'egg'
+            hud.score = score
+            elements.roundScore.textContent = score
         }
+        if(health !== hud.health)
+        {
+            hud.health = health
+            elements.roundFill.style.transform = `scaleX(${health})`
+            elements.roundCloud.setAttribute('aria-valuenow', Math.round(health * 100))
+        }
+        if(seconds !== hud.seconds)
+        {
+            hud.seconds = seconds
+            elements.roundTime.textContent = seconds
+            elements.roundTime.parentElement.classList.toggle('is-late', seconds <= 5)
+        }
+        if(multiplier !== hud.multiplier)
+        {
+            hud.multiplier = multiplier
+            elements.roundTimes.textContent = multiplier > 1 ? ` x${multiplier}` : ''
+        }
+    }
 
-        // Bolt Catch pieces only during a round
-        if(state !== 'minigame')
-        {
-            this.elements.miniHud.hidden = true
-            this.elements.miniEnd.hidden = true
-            this.elements.countdown.classList.remove('is-visible')
-        }
+    showResult({ won, score, best, isBest, hits })
+    {
+        const { result, resultTitle, resultScore, resultNote } = this.elements
+        this.answered = false
+        resultTitle.textContent = won ? 'Clear skies!' : 'Rained out'
+        resultScore.textContent = score
+        resultNote.textContent = isBest ? `New best, ${hits} hits` : `${hits} hits, best ${best}`
+        result.showModal()
     }
 
     /**
-     * Bolt Catch
+     * Album
      */
-    startMiniGame()
+    setFound(found)
     {
-        this.mini.score = - 1
-        this.mini.multiplier = - 1
-        this.mini.timeLeft = - 1
-        this.elements.miniEnd.hidden = true
-        this.elements.miniHud.hidden = false
-        this.setMiniHud({ score: 0, combo: 0, multiplier: 1, timeLeft: this.config.miniGame.duration, progress: 0 })
-    }
-
-    // Restart the pop animation for every number
-    setCountdown(count)
-    {
-        const element = this.elements.countdown
-        element.textContent = count === 0 ? 'Go!' : String(count)
-        element.classList.remove('is-visible')
-        void element.offsetWidth
-        element.classList.add('is-visible')
-        this.countdown.timer = this.config.miniGame.countdownStep
-    }
-
-    // Only touch the DOM when something changed
-    setMiniHud(hud)
-    {
-        const mini = this.mini
-        const elements = this.elements
-
-        if(hud.score !== mini.score)
+        const before = this.found
+        this.found = new Set(found)
+        for(const key of this.found)
         {
-            mini.score = hud.score
-            elements.miniScore.textContent = hud.score
-        }
-
-        if(hud.multiplier !== mini.multiplier)
-        {
-            const bumped = hud.multiplier > mini.multiplier && mini.multiplier > 0
-            mini.multiplier = hud.multiplier
-            elements.miniCombo.textContent = `x${hud.multiplier}`
-            elements.miniCombo.classList.remove('is-bumped')
-            if(bumped)
+            if(!before.has(key))
             {
-                void elements.miniCombo.offsetWidth
-                elements.miniCombo.classList.add('is-bumped')
+                this.lastFound = key
             }
         }
-
-        if(hud.timeLeft !== mini.timeLeft)
+        const total = FOODS.length ** 2
+        this.elements.albumCount.textContent = `${this.found.size}/${total}`
+        this.elements.albumButton.setAttribute('aria-label', `Album, ${this.found.size} of ${total} found`)
+        this.elements.albumButton.classList.remove('is-new')
+        if(before.size && this.found.size > before.size)
         {
-            mini.timeLeft = hud.timeLeft
-            elements.miniTimeLabel.textContent = `${hud.timeLeft}s`
+            void this.elements.albumButton.offsetWidth
+            this.elements.albumButton.classList.add('is-new')
+        }
+    }
+
+    openAlbum()
+    {
+        const { album, albumGrid, albumNote } = this.elements
+        if(album.open || this.state === 'loading' || this.state === 'storm')
+        {
+            return
         }
 
-        elements.miniTime.style.transform = `scaleX(${1 - hud.progress})`
-    }
-
-    showMiniEnd(result)
-    {
-        const elements = this.elements
-        elements.miniHud.hidden = true
-        elements.miniEndScore.textContent = result.score
-        elements.miniEndBest.textContent = `Best ${result.best}`
-        elements.miniEndBadge.hidden = !(result.isBest && result.score > 0)
-
-        const lines = [
-            `${result.caught} caught`,
-            `${result.bestCombo} best combo`,
-            `${result.hits} bonks`,
-            `+${result.joy} joy`
-        ]
-        elements.miniEndStats.replaceChildren(...lines.map((line) =>
+        const left = FOODS.length ** 2 - this.found.size
+        albumNote.textContent = left ? 'Two snacks make a robot. The first is the body, the second is the hat.' : 'Every single one. Wow.'
+        const cells = []
+        for(const body of FOODS)
         {
-            const item = document.createElement('li')
-            item.textContent = line
-            return item
-        }))
-
-        elements.miniEnd.hidden = false
-        elements.playAgainButton.focus({ preventScroll: true })
-    }
-
-    updateStats(stats)
-    {
-        const count = this.config.hud.segments
-
-        for(const name in this.stats)
-        {
-            const value = Math.round(stats[name])
-            const previous = this.statValues[name]
-            const stat = this.stats[name]
-            this.statValues[name] = value
-
-            // Any charge left keeps at least one segment lit, so empty really means zero
-            const lit = Math.ceil(value / 100 * count)
-            if(lit !== stat.lit)
+            for(const top of FOODS)
             {
-                stat.lit = lit
-                for(let i = 0; i < count; i++)
-                {
-                    stat.segments[i].classList.toggle('is-lit', i < lit)
-                }
-            }
-
-            stat.meter.setAttribute('aria-valuenow', value)
-            stat.element.classList.toggle('is-low', value < this.config.stats.low)
-
-            // A real boost (not decay noise) pops the icon
-            if(previous !== undefined && value - previous >= 3)
-            {
-                stat.element.classList.remove('is-up')
-                void stat.element.offsetWidth
-                stat.element.classList.add('is-up')
+                cells.push(this.createCell(body, top))
             }
         }
-
-        // Same rules as PetState: hungry under low, sick while Fuel or Charge is empty
-        this.setStatusIcon('hunger', stats.fuel < this.config.stats.low)
-        this.setStatusIcon('sick', stats.fuel <= 0 || stats.charge <= 0)
+        albumGrid.replaceChildren(...cells)
+        this.portraits = [...albumGrid.querySelectorAll('img')]
+        album.showModal()
+        album.scrollTop = 0
     }
 
-    setStage(stage)
+    createCell(body, top)
     {
-        const hatched = this.state === 'alive' || this.state === 'dead'
-        this.elements.stageLabel.textContent = hatched ? stage : 'egg'
-    }
-
-    setSleeping(sleeping)
-    {
-        this.elements.sleepLabel.textContent = sleeping ? 'Wake' : 'Sleep'
-        this.elements.sleepButton.classList.toggle('is-active', sleeping)
-        this.setStatusIcon('sleep', sleeping)
-    }
-
-    setMuted(muted)
-    {
-        const button = this.elements.muteButton
-        button.classList.toggle('is-muted', muted)
-        button.setAttribute('aria-pressed', String(muted))
-        button.setAttribute('aria-label', muted ? 'Unmute sound (M)' : 'Mute sound (M)')
-        button.title = button.getAttribute('aria-label')
-    }
-
-    // The robot says it in a bubble; before it exists, a toast says it
-    setMessage(text)
-    {
-        const duration = this.config.log.bubbleBase + text.length * this.config.log.bubblePerChar
-        const petVisible = this.state === 'alive' || this.state === 'dead' || this.state === 'minigame'
-
-        if(petVisible)
+        const cell = document.createElement('li')
+        const key = `${body}-${top}`
+        const isFound = this.found.has(key)
+        cell.className = 'cell'
+        const paper = isFound ? PAGES[(FOODS.indexOf(body) * 3 + FOODS.indexOf(top)) % PAGES.length] : BLANK
+        cell.style.backgroundColor = paper
+        const picture = `<img class="cell__art" alt="" width="112" height="112" data-paper="${paper}" data-portrait="${isFound ? key : 'unknown'}">`
+        if(isFound)
         {
-            this.elements.bubbleText.textContent = text
-            this.elements.bubble.classList.add('is-visible')
-            this.bubble.timer = duration
-            this.bubble.age = 0
-        }
-        else
-        {
-            this.elements.toast.textContent = text
-            this.elements.toast.classList.add('is-visible')
-            this.toast.timer = duration
+            cell.classList.add('is-found')
+            cell.innerHTML = `${picture}<span class="cell__name">${nameOf(body, top)}</span>`
+            cell.classList.toggle('is-latest', key === this.lastFound)
+            return cell
         }
 
-        this.addLog(text)
+        const snack = (name) => toSVG(art.item(name), 32, 32, 'class="cell__snack"')
+        const recipe = body === top ? `${LABELS[body]}, twice` : `${LABELS[body]}, then ${LABELS[top]}`
+        cell.innerHTML = `${picture}<span class="cell__recipe" aria-hidden="true">${snack(body)}${snack(top)}</span><span class="visually-hidden">Not found yet: ${recipe}</span>`
+        return cell
     }
 
-    addLog(text)
+    // Robots are photographed a couple at a time, so opening the album never stutters
+    developPortraits()
     {
-        const item = document.createElement('li')
-        const time = document.createElement('time')
-        time.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-        item.append(time, text)
-        this.elements.log.prepend(item)
-
-        // Keep the list short
-        while(this.elements.log.children.length > this.config.log.maxEntries)
+        const { portraits } = this.world
+        let fresh = 0
+        while(this.portraits.length && fresh < 2)
         {
-            this.elements.log.lastElementChild.remove()
+            const image = this.portraits.shift()
+            const key = image.dataset.portrait
+            fresh += portraits.has(key) ? 0 : 1
+            image.src = portraits.get(key, image.dataset.paper)
         }
     }
 
-    // Keep the bubble over the robot's head, count down bubble and toast
     update()
     {
-        const delta = this.time.delta * 0.001
-
-        if(this.toast.timer > 0)
+        if(this.portraits.length)
         {
-            this.toast.timer -= delta
-            if(this.toast.timer <= 0)
+            this.developPortraits()
+        }
+
+        if(this.captionTimer > 0)
+        {
+            this.captionTimer -= this.time.delta * 0.001
+            if(this.captionTimer <= 0)
             {
-                this.elements.toast.classList.remove('is-visible')
+                this.elements.caption.classList.remove('is-shown')
             }
         }
-
-        if(this.countdown.timer > 0)
-        {
-            this.countdown.timer -= delta
-            if(this.countdown.timer <= 0)
-            {
-                this.elements.countdown.classList.remove('is-visible')
-            }
-        }
-
-        if(this.bubble.timer <= 0 || !this.game)
-        {
-            return
-        }
-
-        this.bubble.timer -= delta
-        this.bubble.age += delta
-        if(this.bubble.timer <= 0)
-        {
-            this.elements.bubble.classList.remove('is-visible')
-            return
-        }
-
-        // Project the head anchor to the screen
-        this.game.pet.headAnchor.getWorldPosition(this.bubble.position)
-        this.bubble.position.project(this.camera.instance)
-        const x = (this.bubble.position.x * 0.5 + 0.5) * this.sizes.width
-        const y = (- this.bubble.position.y * 0.5 + 0.5) * this.sizes.height
-
-        // Pop in during the first moments
-        const scale = Math.min(1, 0.6 + this.bubble.age * 4)
-        this.elements.bubble.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%) scale(${scale})`
     }
 
     destroy()
     {
-        for(const button of this.elements.actionButtons)
-        {
-            button.removeEventListener('click', this.onButtonClick)
-        }
-        for(const key of this.elements.keys)
-        {
-            key.removeEventListener('click', this.onKeyClick)
-        }
-        window.removeEventListener('keydown', this.onKeyDown)
-        window.removeEventListener('keyup', this.onKeyUp)
-        window.removeEventListener('blur', this.onBlur)
-
+        this.observer.disconnect()
+        this.world.off('ready.ui')
         this.resources.off('progress.ui')
         this.resources.off('error.ui')
-        this.world.off('ready.ui')
-
-        if(this.game)
+        document.removeEventListener('click', this.onClick)
+        window.removeEventListener('keydown', this.onKeyDown)
+        const { album, albumButton, albumClose, albumGrid, albumGuide, badges, guide, guideButton, guideClose, result, sheet } = this.elements
+        albumButton.onclick = albumClose.onclick = albumGuide.onclick = album.onclick = result.onclose = null
+        guide.onclick = guideButton.onclick = guideClose.onclick = null
+        guide.querySelectorAll('.guide__icon').forEach((icon) => icon.remove())
+        for(const dialog of [album, guide, result])
         {
-            this.game.off('stateChange.ui')
-            this.game.off('statsChange.ui')
-            this.game.off('stageChange.ui')
-            this.game.off('sleepChange.ui')
-            this.game.off('message.ui')
-            this.game.off('cursor.ui')
-            this.game.off('muteChange.ui')
-            this.game.off('miniGameStart.ui')
-            this.game.off('miniGameCountdown.ui')
-            this.game.off('miniGameHud.ui')
-            this.game.off('miniGameEnd.ui')
-            this.game.off('messChange.ui')
+            if(dialog.open)
+            {
+                dialog.close()
+            }
         }
+        albumGrid.replaceChildren()
+        this.portraits.length = 0
+        badges.replaceChildren()
+        sheet.replaceChildren()
+        this.canvas.style.cursor = ''
     }
 }
