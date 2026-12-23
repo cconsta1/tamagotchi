@@ -37,6 +37,7 @@ export default class UI extends EventEmitter
             this.elements[element.dataset.ui] = element
         }
         this.state = 'loading'
+        this.isWaiting = false // For the tap that starts the game
         this.captionTimer = 0
         this.found = new Set()
         this.lastFound = null
@@ -57,7 +58,7 @@ export default class UI extends EventEmitter
         this.world.on('ready.ui', () =>
         {
             this.setGame()
-            this.elements.loader.classList.add('is-done')
+            this.setStart()
         })
     }
 
@@ -234,6 +235,20 @@ export default class UI extends EventEmitter
     /**
      * Input
      */
+    // Phones and tablets only allow sound after a tap, and this game is all dragging.
+    // So ask for that one tap first. A mouse or a key unlocks it without asking
+    setStart()
+    {
+        const { loader, start } = this.elements
+        this.isWaiting = window.matchMedia('(pointer: coarse)').matches
+        loader.classList.add(this.isWaiting ? 'is-waiting' : 'is-done')
+        start.onclick = () =>
+        {
+            this.isWaiting = false
+            loader.classList.add('is-done')
+        }
+    }
+
     setButtons()
     {
         // One listener for every button that is an action
@@ -520,7 +535,7 @@ export default class UI extends EventEmitter
             this.developPortraits()
         }
 
-        if(this.captionTimer > 0)
+        if(this.captionTimer > 0 && !this.isWaiting)
         {
             this.captionTimer -= this.time.delta * 0.001
             if(this.captionTimer <= 0)
@@ -538,9 +553,9 @@ export default class UI extends EventEmitter
         this.resources.off('error.ui')
         document.removeEventListener('click', this.onClick)
         window.removeEventListener('keydown', this.onKeyDown)
-        const { album, albumButton, albumClose, albumGrid, albumGuide, badges, guide, guideButton, guideClose, result, sheet } = this.elements
+        const { album, albumButton, albumClose, albumGrid, albumGuide, badges, guide, guideButton, guideClose, result, sheet, start } = this.elements
         albumButton.onclick = albumClose.onclick = albumGuide.onclick = album.onclick = result.onclose = null
-        guide.onclick = guideButton.onclick = guideClose.onclick = null
+        start.onclick = guide.onclick = guideButton.onclick = guideClose.onclick = null
         guide.querySelectorAll('.guide__icon').forEach((icon) => icon.remove())
         for(const dialog of [album, guide, result])
         {

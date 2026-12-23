@@ -118,6 +118,7 @@ export default class Game extends EventEmitter
     setActions()
     {
         this.actions = {
+            start: () => this.sound.play('pop'), // Proof that the sound is on
             peelEgg: () => this.egg?.poke(),
             pet: () => this.poke(this.pet.x, this.pet.headY),
             revive: () => this.press(),

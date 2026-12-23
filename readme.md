@@ -63,6 +63,8 @@ A well-kept robot grows from baby to kid to adult. A neglected one comes unstuck
 | Sound on or off | Speaker | `M` |
 | Stop a storm | Stop | `Esc` |
 
+**No sound?** Check the speaker button at the top, then your volume. On phones and tablets, sound starts when you tap **Tap to start**, and it also plays in Silent Mode.
+
 Your robot is saved in your browser. Its needs drop much more slowly while you are away, and it never comes unstuck while you are gone.
 
 ## Run it yourself

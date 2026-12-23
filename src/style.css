@@ -634,6 +634,18 @@ button
     text-align: center;
 }
 
+.loader__start,
+.loader.is-waiting .loader__bar,
+.loader.is-waiting .loader__label
+{
+    display: none;
+}
+
+.loader.is-waiting .loader__start
+{
+    display: block;
+}
+
 /**
  * Album
  */

@@ -77,10 +77,11 @@
         <div class="sheet" data-ui="sheet" role="group" aria-label="Sticker sheet"></div>
     </main>
 
-    <div class="loader" data-ui="loader" role="status">
+    <div class="loader" data-ui="loader">
         <div class="logo" data-ui="loaderLogo" aria-hidden="true"></div>
         <div class="loader__bar"><div class="loader__fill" data-ui="loaderFill"></div></div>
-        <p class="loader__label" data-ui="loaderLabel">Printing stickers</p>
+        <p class="loader__label" data-ui="loaderLabel" role="status">Printing stickers</p>
+        <button class="button button--main loader__start" type="button" data-ui="start" data-action="start">Tap to start</button>
     </div>
 
     <dialog class="album" data-ui="album" aria-labelledby="album-title">

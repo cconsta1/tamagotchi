@@ -105,14 +105,20 @@ export default class Sound
     /**
      * Context
      */
-    // Browsers want a gesture first. iOS only accepts the end of a touch, and can cut the
-    // audio off after a call, so keep listening and wake it whenever it is not running
+    // Browsers want a gesture first. On iOS only a click counts, never a drag, and a phone
+    // call can cut the audio off, so keep listening and wake it whenever it is not running
     setUnlock()
     {
+        this.canvas = this.experience.canvas
         this.onGesture = () =>
         {
             if(!this.context)
             {
+                // Made too early it would stay silent and save every sound up for later
+                if(!this.isAllowed())
+                {
+                    return
+                }
                 this.createContext()
             }
             if(this.context.state !== 'running')
@@ -122,7 +128,26 @@ export default class Sound
         }
         window.addEventListener('pointerdown', this.onGesture, true)
         window.addEventListener('pointerup', this.onGesture, true)
+        window.addEventListener('click', this.onGesture, true)
         window.addEventListener('keydown', this.onGesture, true)
+
+        // iOS sends no click for a tap on the canvas unless the canvas itself listens for one
+        this.canvas.addEventListener('click', this.onGesture)
+    }
+
+    isAllowed()
+    {
+        return navigator.userActivation?.isActive ?? true
+    }
+
+    // iPhones silence web pages in Silent Mode unless the page says it is playing media.
+    // That also pauses other music, so give it back when the game is muted
+    setSession()
+    {
+        if(navigator.audioSession)
+        {
+            navigator.audioSession.type = this.muted ? 'ambient' : 'playback'
+        }
     }
 
     setVisibility()
@@ -139,6 +164,7 @@ export default class Sound
 
     createContext()
     {
+        this.setSession()
         this.context = new AudioContext()
         this.master = this.context.createGain()
         this.master.gain.value = this.muted ? 0 : this.volume
@@ -201,7 +227,7 @@ export default class Sound
 
     isReady()
     {
-        return this.context && !this.muted
+        return this.context && !this.muted && (this.context.state === 'running' || this.isAllowed())
     }
 
     /**
@@ -576,6 +602,7 @@ export default class Sound
         if(this.master)
         {
             this.master.gain.value = muted ? 0 : this.volume
+            this.setSession()
         }
     }
 
@@ -583,7 +610,9 @@ export default class Sound
     {
         window.removeEventListener('pointerdown', this.onGesture, true)
         window.removeEventListener('pointerup', this.onGesture, true)
+        window.removeEventListener('click', this.onGesture, true)
         window.removeEventListener('keydown', this.onGesture, true)
+        this.canvas.removeEventListener('click', this.onGesture)
         this.time.off('hide.sound')
         this.time.off('show.sound')
         this.context?.close()
