@@ -1,18 +1,22 @@
 import * as THREE from 'three'
 import { toSVG } from '../Art/Art.js'
+import createPuff from '../Art/puff.js'
 
 const HALO_STEPS = 40
 
 // Turns SVG art into sticker textures: the drawing, plus the white die-cut border
 export default class Rasterizer
 {
-    constructor(halo)
+    constructor(halo, unit)
     {
         this.halo = halo // Art units
+        this.unit = unit // World units per art unit
     }
 
-    // size is the longest side in pixels. Resolves to { map, halo }, halo is null unless split
-    async rasterize(piece, size, split = false)
+    // size is the longest side in pixels. puff is how far it swells, in world units.
+    // screen: only the picture, for swapping onto another sticker's shape.
+    // Resolves to { map, geometry }
+    async rasterize(piece, size, { puff = 0.16, screen = false, border = true } = {})
     {
         const [, , boxWidth, boxHeight] = piece.box
         const scale = size / Math.max(boxWidth, boxHeight)
@@ -23,17 +27,16 @@ export default class Rasterizer
         image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(toSVG(piece, width, height))}`
         await image.decode()
 
-        const border = this.drawBorder(image, width, height, this.halo * scale)
         const drawing = this.createCanvas(width, height)
-        if(!split)
+        if(border)
         {
-            drawing.drawImage(border.canvas, 0, 0)
+            drawing.drawImage(this.drawBorder(image, width, height, this.halo * scale).canvas, 0, 0)
         }
         drawing.drawImage(image, 0, 0, width, height)
 
         return {
             map: this.createTexture(drawing.canvas),
-            halo: split ? this.createTexture(border.canvas) : null
+            geometry: screen ? null : createPuff(drawing.canvas, piece.box, this.unit, puff, size > 512 ? 72 : 48)
         }
     }
 

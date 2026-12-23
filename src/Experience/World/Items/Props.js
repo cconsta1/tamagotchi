@@ -1,13 +1,14 @@
+import * as THREE from 'three'
 import gsap from 'gsap'
 import Experience from '../../Experience.js'
 import EventEmitter from '../../Utils/EventEmitter.js'
 import { art } from '../../Art/Art.js'
 import Sticker from '../Sticker.js'
 
-const DEPTHS = { cloud: - 8, moon: - 7, friend: - 5, food: - 1 }
+const DEPTHS = { moon: - 1.4, food: 0.4 }
 
-// Stickers stuck on the world: snacks waiting to be eaten, the moon, and the clouds.
-// Everything here can be peeled off again and stuck somewhere else
+// Stickers stuck on the world: snacks waiting to be eaten, and the moon. Everything here
+// can be peeled off again and stuck somewhere else
 export default class Props extends EventEmitter
 {
     constructor()
@@ -21,31 +22,7 @@ export default class Props extends EventEmitter
         // Setup
         this.items = []
         this.thought = null
-        this.hidden = false
-        this.config = this.experience.config.friends
-        this.resources = this.experience.resources
-        this.destroyed = false
-        this.friends = [
-            { key: null, item: null, drawing: null, x: 0.15, turn: 0.05, wide: false },
-            { key: null, item: null, drawing: null, x: 0.84, turn: - 0.06, wide: true }
-        ]
-
-        this.setClouds()
-    }
-
-    setClouds()
-    {
-        this.addCloud(0.16, 0.36, 1.5, - 0.08)
-        this.addCloud(0.87, 0.2, 1.05, 0.07)
-    }
-
-    // Clouds remember where they are as a fraction of the play area, so they survive a rotation
-    addCloud(x, y, scale, rotation)
-    {
-        const item = { kind: 'cloud', name: 'cloud', sticker: new Sticker('cloud', art.item('cloud'), { scale }), fractionX: x, fractionY: y, rotation }
-        this.items.push(item)
-        this.put(item, - 8)
-        return item
+        this.point = new THREE.Vector2()
     }
 
     // A sticker from the sheet, stuck here for good (or until eaten)
@@ -53,94 +30,20 @@ export default class Props extends EventEmitter
     {
         const { play } = this.stage
         const item = { kind, name: sticker.name, sticker, fractionX: (x - play.left) / (play.right - play.left), fractionY: (play.top - y) / (play.top - play.bottom), rotation: sticker.group.rotation.z * 0.5 }
-        sticker.setScale(scale)
+        sticker.setFront(false).setScale(scale)
         this.items.push(item)
-        this.put(item, DEPTHS[kind])
+        this.put(item)
         sticker.slap(item.rotation)
         return item
     }
 
-    /**
-     * Friends: the last few pets it has been, watching from the hill
-     */
-    setFriends(keys)
-    {
-        for(let i = 0; i < this.friends.length; i++)
-        {
-            const friend = this.friends[i]
-            const key = keys[i] ?? null
-            if(friend.key !== key)
-            {
-                friend.key = key
-                this.drawFriend(friend, key)
-            }
-        }
-    }
-
-    async drawFriend(friend, key)
-    {
-        const [body, top] = key ? key.split('-') : []
-        const drawing = key ? await this.resources.draw(art.portrait(body, top), 512) : null
-
-        // Torn down or replaced while drawing
-        if(this.destroyed || friend.key !== key)
-        {
-            this.resources.disposeItem(drawing)
-            return
-        }
-
-        this.removeFriend(friend)
-        if(drawing)
-        {
-            const { scale } = this.config
-            const sticker = new Sticker(key, art.portrait(body, top), { scale, map: drawing.map })
-            friend.drawing = drawing
-            friend.item = { kind: 'friend', name: key, sticker, fractionX: friend.x, fractionY: 0, rotation: friend.turn, standing: true, wide: friend.wide }
-            this.items.unshift(friend.item)
-            this.put(friend.item, - 5)
-            this.hidden ? sticker.setScale(0) : sticker.appear(scale)
-        }
-    }
-
-    removeFriend(friend)
-    {
-        if(friend.item)
-        {
-            this.remove(friend.item)
-            friend.item.sticker.destroy()
-            this.resources.disposeItem(friend.drawing)
-            friend.item = friend.drawing = null
-        }
-    }
-
-    put(item, z = item.sticker.group.position.z)
+    // Things further back are nudged so they show up exactly where they were let go
+    put(item, z = DEPTHS[item.kind])
     {
         const { play } = this.stage
-        item.sticker.group.visible = !item.wide || play.right - play.left > this.config.wideStage
-
-        // Friends stand on the grass until somebody moves them
-        if(item.standing)
-        {
-            const x = play.left + (play.right - play.left) * item.fractionX
-            item.sticker.place(x, this.stage.groundAt(x) + this.config.stand, z, item.rotation)
-            return
-        }
-        item.sticker.place(
-            play.left + (play.right - play.left) * item.fractionX,
-            play.top - (play.top - play.bottom) * item.fractionY,
-            z,
-            item.rotation
-        )
-    }
-
-    // Clear the sky for a storm
-    setHidden(hidden)
-    {
-        this.hidden = hidden
-        for(const { sticker } of this.items)
-        {
-            hidden ? sticker.vanish() : sticker.appear(sticker.scale)
-        }
+        const { camera } = this.experience
+        camera.reach(play.left + (play.right - play.left) * item.fractionX, play.top - (play.top - play.bottom) * item.fractionY, z, this.point, camera.rest)
+        item.sticker.place(this.point.x, this.point.y, z, item.rotation)
     }
 
     layout()
@@ -171,13 +74,9 @@ export default class Props extends EventEmitter
      */
     pick(x, y)
     {
-        if(this.hidden)
-        {
-            return null
-        }
         for(let i = this.items.length - 1; i >= 0; i--)
         {
-            if(this.items[i].sticker.group.visible && this.items[i].sticker.contains(x, y, 0.1))
+            if(this.items[i].sticker.contains(x, y, 0.1))
             {
                 return this.items[i]
             }
@@ -199,7 +98,7 @@ export default class Props extends EventEmitter
             this.trigger('peel', [sticker.pull(x, y)])
             if(!sticker.attached)
             {
-                sticker.group.position.z = 16
+                sticker.lift()
                 this.trigger('off', [item])
             }
             return
@@ -220,11 +119,11 @@ export default class Props extends EventEmitter
 
         const { play } = this.stage
         const { x, y } = sticker.group.position
-        item.standing = false
         item.fractionX = Math.max(0.03, Math.min(0.97, (x - play.left) / (play.right - play.left)))
         item.fractionY = Math.max(0.06, Math.min(0.94, (play.top - y) / (play.top - play.bottom)))
         item.rotation = sticker.group.rotation.z * 0.5
-        this.put(item, DEPTHS[item.kind])
+        sticker.setFront(false)
+        this.put(item)
         sticker.slap(item.rotation)
         this.trigger('stick', [item])
     }
@@ -276,7 +175,7 @@ export default class Props extends EventEmitter
         if(food)
         {
             this.thought = { food, sticker: new Sticker(`thought-${food}`, art.thought(food), { scale: 0.72 }) }
-            this.thought.sticker.group.position.z = 3
+            this.thought.sticker.group.position.z = 0.9
             this.thought.sticker.appear(0.72)
         }
     }
@@ -312,8 +211,6 @@ export default class Props extends EventEmitter
 
     destroy()
     {
-        this.destroyed = true
-        this.friends.forEach((friend) => this.removeFriend(friend))
         for(const { sticker } of this.items)
         {
             sticker.destroy()

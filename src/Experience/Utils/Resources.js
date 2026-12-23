@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import Experience from '../Experience.js'
 import EventEmitter from './EventEmitter.js'
 import Rasterizer from './Rasterizer.js'
@@ -19,9 +20,10 @@ export default class Resources extends EventEmitter
         this.toLoad = this.sources.length
         this.loaded = 0
         this.destroyed = false
-        this.rasterizer = new Rasterizer(this.experience.config.sticker.halo)
+        this.rasterizer = new Rasterizer(this.experience.config.sticker.halo, this.experience.config.stage.artUnit)
 
         // Audio is fetched as raw bytes, Sound decodes it once audio is unlocked
+        this.gltfLoader = new GLTFLoader()
         this.audioLoader = new THREE.FileLoader()
         this.audioLoader.setResponseType('arraybuffer')
 
@@ -33,8 +35,10 @@ export default class Resources extends EventEmitter
         for(const source of this.sources)
         {
             const request = source.type === 'sticker'
-                ? this.rasterizer.rasterize(source.piece, source.size, source.split)
-                : this.audioLoader.loadAsync(source.path)
+                ? this.rasterizer.rasterize(source.piece, source.size, source)
+                : source.type === 'gltf'
+                    ? this.gltfLoader.loadAsync(source.path)
+                    : this.audioLoader.loadAsync(source.path)
 
             request
                 .then((item) =>
@@ -68,16 +72,18 @@ export default class Resources extends EventEmitter
         }
     }
 
-    // Art made on demand, like a new look for the pet. The caller disposes it
-    draw(piece, size, split)
-    {
-        return this.rasterizer.rasterize(piece, size, split)
-    }
-
     disposeItem(item)
     {
         item?.map?.dispose()
-        item?.halo?.dispose()
+        item?.geometry?.dispose()
+
+        // Models: every geometry, material and texture inside
+        item?.scene?.traverse((child) =>
+        {
+            child.geometry?.dispose()
+            child.skeleton?.dispose()
+            child.material?.dispose()
+        })
     }
 
     destroy()

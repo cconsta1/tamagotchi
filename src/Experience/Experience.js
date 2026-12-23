@@ -41,6 +41,7 @@ export default class Experience
         this.time = new Time()
         this.time.maxDelta = this.config.time.maxDelta
         this.scene = new THREE.Scene()
+        this.front = new THREE.Scene() // Drawn over the world: the sheet and the hand
         this.resources = new Resources(sources)
         this.storage = new Storage()
         this.sound = new Sound()

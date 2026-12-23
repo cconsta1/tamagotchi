@@ -19,7 +19,7 @@ const NEED_HINTS = {
     clean: 'Clean: rub it with the soap, and peel up any mess.',
     rest: 'Rest: stick the moon in the sky at bedtime.'
 }
-const SHOUTS = ['don', 'gao', 'peta', 'don', 'boyon']
+const SHOUTS = ['boom', 'rawr', 'slap', 'boom', 'boing']
 
 const random = (min, max) => min + Math.random() * (max - min)
 
@@ -41,11 +41,13 @@ export default class Game extends EventEmitter
         this.ui = this.experience.ui
         this.world = this.experience.world
 
-        const { stage, sheet, words, pet, mess, props, particles } = this.world
+        const { stage, sheet, words, pet, friends, clouds, mess, props, particles } = this.world
         this.stage = stage
         this.sheet = sheet
         this.words = words
         this.pet = pet
+        this.friends = friends
+        this.clouds = clouds
         this.mess = mess
         this.props = props
         this.particles = particles
@@ -75,7 +77,7 @@ export default class Game extends EventEmitter
         this.petState = new PetState(this.config)
 
         // Topmost first, the way they are drawn
-        this.hand = new Hand([this.sheet, this.mess, this.pet, this.words, this.props])
+        this.hand = new Hand([this.sheet, this.mess, this.pet, this.words, this.props, this.friends, this.clouds])
         this.hand.onCursor = (cursor) =>
         {
             this.trigger('cursor', [cursor])
@@ -88,6 +90,7 @@ export default class Game extends EventEmitter
         this.setWords()
         this.setMess()
         this.setProps()
+        this.setScenery()
         this.setDebug()
 
         // Listeners in the UI attach on World's 'ready', so the first state waits a tick
@@ -177,8 +180,8 @@ export default class Game extends EventEmitter
         this.pet.cheer(1.6)
         this.pet.blaze(0.8)
         this.sound.play('levelUp')
-        this.shout('gao', { scale: 1.25, velocityY: 7 })
-        this.particles.emit('star', this.pet.x, this.pet.middleY, 14, 7)
+        this.shout('rawr', { scale: 1.25, velocityY: 7 })
+        this.particles.emit('star', this.pet.x, this.pet.middleY, 14)
         this.say(stage === 'adult' ? 'All grown up!' : 'It got bigger!')
         this.save()
     }
@@ -266,9 +269,7 @@ export default class Game extends EventEmitter
         else if(name === 'ball')
         {
             const side = this.pet.x > 0 ? - 1 : 1
-            const sticker = this.sheet.take(slot, true)
-            sticker.place(this.pet.x + side * 2, this.stage.play.top - 1.6, 5)
-            this.throwBall(sticker, - side * 3.2, 1)
+            this.throwBall(slot, this.pet.x + side * 2, this.stage.play.top - 1.6, - side * 3.2, 1)
         }
         else if(name === 'moon')
         {
@@ -304,7 +305,7 @@ export default class Game extends EventEmitter
 
         if(name === 'ball')
         {
-            this.throwBall(this.sheet.take(slot, true), velocityX, velocityY)
+            this.throwBall(slot, x, y, velocityX, velocityY)
         }
         else if(name === 'moon')
         {
@@ -384,7 +385,7 @@ export default class Game extends EventEmitter
         this.sound.play('boing')
         if(height > this.config.pet.jumpReach)
         {
-            this.shout('boyon', { velocityY: 3 })
+            this.shout('boing', { velocityY: 3 })
         }
     }
 
@@ -394,7 +395,7 @@ export default class Game extends EventEmitter
         this.wake()
         this.pet.stop()
 
-        sticker.group.position.z = 14
+        sticker.group.position.z = this.config.pet.mouthZ
         gsap.killTweensOf(sticker.group.position)
         gsap.killTweensOf(sticker.group.scale)
         this.meal = { food, sticker, clock: 0, phase: 'fly', fromX: sticker.group.position.x, fromY: sticker.group.position.y, scale: sticker.group.scale.x }
@@ -430,7 +431,7 @@ export default class Game extends EventEmitter
                 pet.squish(1.1)
                 pet.setFace('wow', 0.35)
                 this.slap(mouthX, mouthY + 0.4)
-                this.shout('peta', { velocityY: 6.5 })
+                this.shout('slap', { velocityY: 6.5 })
             }
             return
         }
@@ -441,10 +442,11 @@ export default class Game extends EventEmitter
         {
             meal.phase = 'chew'
             pet.setFace('chew', 1)
-            this.sound.speak('mogu')
+            pet.nod(0.8)
+            this.sound.speak('nom')
             if(this.found.has(this.getKey(this.getNextLook(meal.food))))
             {
-                this.shout('mogu', { velocityY: 4 }) // New stickers get a KIRA instead
+                this.shout('nom', { velocityY: 4 }) // New stickers get a WOW instead
             }
             sticker.vanish()
         }
@@ -487,7 +489,7 @@ export default class Game extends EventEmitter
         pet.setLook(this.look.body, this.look.top)
         pet.blaze(isNew ? 0.7 : 0.4)
         pet.squish(- 0.7)
-        this.particles.emit('star', pet.x, pet.middleY, isNew ? 14 : 5, isNew ? 7 : 4)
+        this.particles.emit('star', pet.x, pet.middleY, isNew ? 14 : 5)
         this.inviteFriends()
 
         const name = nameOf(this.look.body, this.look.top)
@@ -495,10 +497,10 @@ export default class Game extends EventEmitter
         {
             pet.cheer(1.4)
             this.sound.play('found')
-            this.sound.speak('kira', { volume: 0.7 })
-            this.shout('kira', { velocityY: 7 })
+            this.sound.speak('wow', { volume: 0.7 })
+            this.shout('wow', { velocityY: 7 })
             this.trigger('albumChange', [this.found])
-            this.say(`New sticker: ${name}!`)
+            this.say(`New robot: ${name}!`)
         }
         else
         {
@@ -511,7 +513,7 @@ export default class Game extends EventEmitter
             this.craving = null
             this.cravingTimer = random(...this.config.pet.cravingTime)
             this.props.forget()
-            this.particles.emit('heart', pet.x, pet.headY, 7, 4)
+            this.particles.emit('heart', pet.x, pet.headY, 7)
         }
         this.save()
     }
@@ -520,7 +522,7 @@ export default class Game extends EventEmitter
     inviteFriends()
     {
         const current = this.getKey(this.look)
-        this.props.setFriends([...this.found].filter((key) => key !== current).slice(- 2).reverse())
+        this.friends.set([...this.found].filter((key) => key !== current).slice(- 2).reverse())
     }
 
     // It dreams of whatever would turn it into something new
@@ -576,15 +578,15 @@ export default class Game extends EventEmitter
         if(scrub.bubbles > 0.5)
         {
             scrub.bubbles = 0
-            this.particles.emit('bubble', x, y, 1, 2)
+            this.particles.emit('bubble', x, y, 1)
             pet.squish(0.25)
             pet.setFace('joy', 0.5)
         }
         if(scrub.word > 3.2)
         {
             scrub.word = 0
-            this.shout('goshi', { velocityY: 4.5, life: 7 })
-            this.sound.speak('goshi')
+            this.shout('scrub', { velocityY: 4.5, life: 7 })
+            this.sound.speak('scrub')
         }
     }
 
@@ -594,7 +596,7 @@ export default class Game extends EventEmitter
         this.washSlot = slot
         this.wash = 1.7
         slot.sticker.held = true
-        slot.sticker.group.position.z = 16
+        slot.sticker.group.position.z = this.config.sticker.heldZ
         this.scrub.active = false
         this.scrub.word = 3
         this.sound.play('peel')
@@ -634,10 +636,10 @@ export default class Game extends EventEmitter
     /**
      * Ball and words
      */
-    throwBall(sticker, velocityX, velocityY)
+    throwBall(slot, x, y, velocityX, velocityY)
     {
-        sticker.held = false
-        this.words.addBall(sticker, velocityX, velocityY)
+        this.sheet.take(slot, true).destroy()
+        this.words.addBall(x, y, velocityX, velocityY)
         this.sound.play('pop', { pitch: 0.8 })
         this.wake()
     }
@@ -692,12 +694,12 @@ export default class Game extends EventEmitter
         this.petState.apply(ball ? config.actions.ball : config.actions.word)
         pet.squish(Math.min(1.3, speed * 0.12))
         pet.cheer(0.8)
-        this.particles.emit(ball ? 'star' : 'heart', body.x, body.y, 4, 4)
+        this.particles.emit(ball ? 'star' : 'heart', body.x, body.y, 4)
         this.sound.speak('hee')
         if(ball)
         {
             this.sound.play('boing')
-            this.shout('boyon', { velocityX: - body.velocityX * 0.3, velocityY: 5 })
+            this.shout('boing', { velocityX: - body.velocityX * 0.3, velocityY: 5 })
         }
         else
         {
@@ -717,8 +719,8 @@ export default class Game extends EventEmitter
     slap(x, y)
     {
         this.sound.play('slap')
-        this.sound.speak('peta', { volume: 0.8 })
-        this.particles.emit('star', x, y, 4, 5)
+        this.sound.speak('slap', { volume: 0.8 })
+        this.particles.emit('star', x, y, 4)
         this.camera.shake(0.05)
     }
 
@@ -739,8 +741,8 @@ export default class Game extends EventEmitter
         {
             this.finishMeal()
             this.sound.play('peel')
-            this.sound.speak('peri')
-            this.shout('peri', { velocityY: 4, life: 6 })
+            this.sound.speak('peel')
+            this.shout('peel', { velocityY: 4, life: 6 })
         })
         this.pet.on('letGo', () =>
         {
@@ -756,8 +758,8 @@ export default class Game extends EventEmitter
             if(speed > 7 && this.landWord <= 0 && this.state === 'alive')
             {
                 this.landWord = 2.5
-                this.shout('boyon', { velocityY: 5 })
-                this.sound.speak('boyon')
+                this.shout('boing', { velocityY: 5 })
+                this.sound.speak('boing')
                 this.camera.shake(0.08)
                 this.petState.apply({ fun: 2 })
             }
@@ -801,15 +803,15 @@ export default class Game extends EventEmitter
             petState.apply({ fun: config.pet.annoyFun })
             pet.setFace('yell', 1.1)
             pet.hop(5)
-            this.sound.speak('gao')
-            this.shout('gao', { scale: 1.3, velocityY: 7 })
+            this.sound.speak('rawr')
+            this.shout('rawr', { scale: 1.3, velocityY: 7 })
             this.camera.shake(0.12)
             return
         }
 
         petState.apply(config.actions.pet)
         pet.cheer(0.7)
-        this.particles.emit('heart', x, y + 0.3, 2, 3)
+        this.particles.emit('heart', x, y + 0.3, 2)
         this.sound.speak(Math.random() < 0.4 ? 'hee' : 'ah', { pitch: random(0.95, 1.2) })
     }
 
@@ -829,7 +831,7 @@ export default class Game extends EventEmitter
         else if(this.petState.sleeping)
         {
             this.petState.apply({ fun: 1 })
-            this.particles.emit('heart', this.pet.x, this.pet.headY, 1, 2)
+            this.particles.emit('heart', this.pet.x, this.pet.headY, 1)
         }
     }
 
@@ -934,17 +936,22 @@ export default class Game extends EventEmitter
             }
             item.sticker.slap(item.rotation)
             this.sound.play('boing', { volume: 0.5 })
-            if(item.kind === 'friend')
-            {
-                this.sound.speak('hee', { volume: 0.6, pitch: 1.25 })
-                this.say(nameOf(...item.name.split('-')))
-            }
-            if(item.kind === 'cloud')
-            {
-                const { x, y } = item.sticker.group.position
-                this.particles.emit('drop', x, y - 0.6, 4, 2)
-                this.sound.play('plip')
-            }
+        })
+    }
+
+    // The bits of the world that answer back
+    setScenery()
+    {
+        this.friends.on('tap', (key) =>
+        {
+            this.sound.play('boing', { volume: 0.5 })
+            this.sound.speak('hee', { volume: 0.6, pitch: 1.25 })
+            this.say(nameOf(...key.split('-')))
+        })
+        this.clouds.on('tap', (x, y) =>
+        {
+            this.particles.emit('drop', x, y, 5)
+            this.sound.play('plip')
         })
     }
 
@@ -954,8 +961,8 @@ export default class Game extends EventEmitter
         if(this.snoreTimer <= 0)
         {
             this.snoreTimer = this.config.pet.snoreTime
-            this.shout('suya', { velocityX: this.pet.x > 0 ? - 0.6 : 0.6, velocityY: 1, scale: 0.72, life: 4.5, float: true })
-            this.sound.speak('suya', { volume: 0.4 })
+            this.shout('zzz', { velocityX: this.pet.x > 0 ? - 0.6 : 0.6, velocityY: 1, scale: 0.72, life: 4.5, float: true })
+            this.sound.speak('zzz', { volume: 0.4 })
         }
         if(this.petState.stats.rest >= this.config.stats.max)
         {
@@ -971,10 +978,10 @@ export default class Game extends EventEmitter
     {
         this.mess.on('drop', (x, y) =>
         {
-            this.shout('puu', { velocityY: 3.5, life: 7 })
-            this.sound.speak('puu')
+            this.shout('toot', { velocityY: 3.5, life: 7 })
+            this.sound.speak('toot')
             this.pet.setFace('blink', 0.6)
-            this.particles.emit('bubble', x, y + 0.3, 2, 1)
+            this.particles.emit('bubble', x, y + 0.3, 2)
         })
         this.mess.on('grab', () =>
         {
@@ -992,7 +999,7 @@ export default class Game extends EventEmitter
         {
             this.sound.play('peel')
             this.petState.apply(this.config.actions.mess)
-            this.particles.emit('star', x, y, 3, 4)
+            this.particles.emit('star', x, y, 3)
         })
     }
 
@@ -1026,7 +1033,7 @@ export default class Game extends EventEmitter
         const amount = this.rubs / this.config.neglect.rubs
         this.pet.press(amount)
         this.slap(this.pet.x, this.pet.middleY)
-        this.shout(amount < 1 ? 'goshi' : 'peta', { velocityY: 5 })
+        this.shout(amount < 1 ? 'scrub' : 'slap', { velocityY: 5 })
         if(amount < 1)
         {
             return
@@ -1050,7 +1057,7 @@ export default class Game extends EventEmitter
         const { minRest } = this.config.storm
         if(this.petState.stats.rest < minRest)
         {
-            this.sound.speak('suya', { volume: 0.6 })
+            this.sound.speak('zzz', { volume: 0.6 })
             this.say('Too tired to shout. Let it sleep first.')
             return
         }
@@ -1063,7 +1070,8 @@ export default class Game extends EventEmitter
         this.pet.autonomous = false
         this.pet.goTo(0, 'storm')
         this.sheet.setHidden(true)
-        this.props.setHidden(true)
+        this.friends.setHidden(true)
+        this.clouds.setHidden(true)
         this.stage.setScene('storm')
         this.sound.play('thunder')
         this.sound.setTune('storm')
@@ -1077,7 +1085,7 @@ export default class Game extends EventEmitter
         this.storm = new Storm()
         this.storm.on('start', () =>
         {
-            this.sound.speak('gao')
+            this.sound.speak('rawr')
         })
         this.storm.on('shout', () =>
         {
@@ -1094,13 +1102,13 @@ export default class Game extends EventEmitter
         this.storm.on('hit', (x, y, combo) =>
         {
             this.sound.play('boing', { pitch: 0.8 + Math.min(combo, 8) * 0.08 })
-            this.sound.speak('don', { volume: 0.7 })
-            this.particles.emit('star', x, y, 6, 6)
+            this.sound.speak('boom', { volume: 0.7 })
+            this.particles.emit('star', x, y, 6)
             this.camera.shake(0.12)
         })
         this.storm.on('splash', (x, y, body) =>
         {
-            this.particles.emit('drop', x, y, body ? 4 : 1, 2)
+            this.particles.emit('drop', x, y, body ? 4 : 1)
             this.sound.play('plip', { volume: body ? 1 : 0.35 })
         })
         this.storm.on('hud', (hud) =>
@@ -1136,7 +1144,7 @@ export default class Game extends EventEmitter
         this.sound.play(result.won ? 'win' : 'lose')
         if(result.won)
         {
-            this.particles.emit('star', this.storm.target.x, this.storm.target.y, 16, 8)
+            this.particles.emit('star', this.storm.target.x, this.storm.target.y, 16)
         }
         this.save()
         this.delay(1.1, () =>
@@ -1172,7 +1180,8 @@ export default class Game extends EventEmitter
         this.storm = null
         this.words.clear()
         this.sheet.setHidden(false)
-        this.props.setHidden(false)
+        this.friends.setHidden(false)
+        this.clouds.setHidden(false)
         this.stage.setScene('day')
         this.sound.setTune('day')
         this.pet.autonomous = true
@@ -1234,8 +1243,8 @@ export default class Game extends EventEmitter
         this.pet.show(this.petState.getStage().scale)
         this.pet.cheer(1.6)
         this.pet.autonomous = true
-        this.shout('peri', { velocityY: 7 })
-        this.particles.emit('star', 0, this.stage.groundAt(0) + 1.5, 16, 8)
+        this.shout('peel', { velocityY: 7 })
+        this.particles.emit('star', 0, this.stage.groundAt(0) + 1.5, 16)
         this.camera.shake(0.12)
         this.sheet.deal()
         this.sound.setTune('day')
@@ -1243,7 +1252,7 @@ export default class Game extends EventEmitter
         this.trigger('statsChange', [this.petState.rounded])
         this.delay(1.2, () =>
         {
-            this.say('Hello, Nuppo! Peel a snack off the sheet and slap it on.')
+            this.say('Hello, robot! Peel a snack off the sheet and slap it on.')
         })
         this.save()
     }
@@ -1465,8 +1474,8 @@ export default class Game extends EventEmitter
         if(this.growlTimer <= 0)
         {
             this.growlTimer = this.config.pet.growlTime
-            this.shout('guu', { velocityY: 4, scale: 1.1 })
-            this.sound.speak('guu', { volume: this.config.sound.growlVolume })
+            this.shout('grr', { velocityY: 4, scale: 1.1 })
+            this.sound.speak('grr', { volume: this.config.sound.growlVolume })
             this.pet.squish(0.5)
         }
     }

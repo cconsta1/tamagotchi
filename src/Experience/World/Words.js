@@ -1,22 +1,10 @@
 import * as THREE from 'three'
 import Experience from '../Experience.js'
 import EventEmitter from '../Utils/EventEmitter.js'
+import { createVinyl } from './shapes.js'
 import glyphs from '../Art/glyphs.js'
 
-// Manga sound effects and how to read them
-const WORDS = {
-    peta: ['ペタ', 'PETA'],
-    peri: ['ペリ', 'PERI'],
-    guu: ['グゥ', 'GUU'],
-    mogu: ['モグ', 'MOGU'],
-    boyon: ['ボヨン', 'BOYON'],
-    goshi: ['ゴシ', 'GOSHI'],
-    suya: ['スヤ', 'SUYA'],
-    kira: ['キラ', 'KIRA'],
-    don: ['ドン', 'DON'],
-    puu: ['プゥ', 'PUU'],
-    gao: ['ガオ', 'GAO']
-}
+const WORDS = { slap: 'SLAP!', peel: 'PEEL', grr: 'GRRR', nom: 'NOM', boing: 'BOING', scrub: 'SCRUB', zzz: 'ZZZ', wow: 'WOW!', boom: 'BOOM', toot: 'TOOT', rawr: 'RAWR' }
 
 // Sounds you can pick up: chunky letters that fall, bounce, get grabbed and thrown.
 // The ball rolls through the same physics
@@ -27,9 +15,11 @@ export default class Words extends EventEmitter
         super()
 
         this.inFront = false // Behind the pet, except in a storm
+        this.crowd = 0 // How many at once, 0 to go by the room there is
 
         this.experience = new Experience()
         this.scene = this.experience.scene
+        this.front = this.experience.front
         this.stage = this.experience.world.stage
         this.config = this.experience.config.words
 
@@ -48,9 +38,9 @@ export default class Words extends EventEmitter
      */
     setMaterials()
     {
-        const { front, side, outline, halo, reading } = this.experience.config.palette.word
-        const flat = (color) => new THREE.MeshBasicMaterial({ color })
-        this.materials = { front: flat(front), side: flat(side), outline: flat(outline), halo: flat(halo), reading: flat(reading) }
+        const { palette } = this.experience.config
+        const { front, side, outline } = palette.word
+        this.materials = { front: createVinyl(front), side: createVinyl(side), outline: createVinyl(outline), rubber: createVinyl(palette.swatch.pink), line: createVinyl(palette.swatch.ink), cap: createVinyl(palette.swatch.yellow) }
         this.faces = [this.materials.front, this.materials.side]
     }
 
@@ -58,11 +48,11 @@ export default class Words extends EventEmitter
     createShapes(text, height, y)
     {
         const scale = height / 1000
-        const tight = 0.94
+        const tight = 1.02
         let width = 0
         for(const letter of text)
         {
-            width += glyphs.word[letter].advance * scale * tight
+            width += glyphs[letter].advance * scale * tight
         }
 
         const toPoints = (points, x) =>
@@ -79,7 +69,7 @@ export default class Words extends EventEmitter
         let x = - width / 2
         for(const letter of text)
         {
-            const { advance, shapes: outlines } = glyphs.word[letter]
+            const { advance, shapes: outlines } = glyphs[letter]
             for(const [outline, ...holes] of outlines)
             {
                 const shape = new THREE.Shape(toPoints(outline, x))
@@ -91,52 +81,49 @@ export default class Words extends EventEmitter
         return { shapes, width }
     }
 
-    // Built once per word: white border, ink, then the letters themselves on top
+    // Built once per word: ink behind, then the letters with their coloured sides
     setModels()
     {
-        const { size, reading, depth } = this.config
-        const extrude = (shapes, length, grow, z) =>
-        {
-            const geometry = new THREE.ExtrudeGeometry(shapes, {
-                depth: length,
-                curveSegments: 1,
-                bevelEnabled: grow > 0,
-                bevelThickness: 0.01,
-                bevelSize: grow,
-                bevelSegments: 1
-            })
-            geometry.translate(0, 0, z)
-            return geometry
-        }
-
+        const { size, depth } = this.config
+        const extrude = (shapes, length, grow, z) => new THREE.ExtrudeGeometry(shapes, { depth: length, curveSegments: 1, bevelThickness: 0.035, bevelSize: grow, bevelSegments: 3 }).translate(0, 0, z)
         for(const name in WORDS)
         {
-            const [kana, latin] = WORDS[name]
-            const big = this.createShapes(kana, size, - size * 0.28)
-            const small = this.createShapes(latin, reading, - size * 0.28 - reading * 1.25)
-            const all = [...big.shapes, ...small.shapes]
-            this.models[name] = {
-                width: Math.max(big.width, small.width),
-                height: size + reading * 1.1,
-                halo: extrude(all, 0.02, 0.15, - 0.12),
-                outline: extrude(all, depth, 0.075, - 0.08),
-                letters: extrude(big.shapes, depth, 0, 0),
-                reading: extrude(small.shapes, depth, 0, 0)
-            }
+            const { shapes, width } = this.createShapes(WORDS[name], size, - size * 0.36)
+            this.models[name] = { width, height: size, outline: extrude(shapes, depth * 0.45, 0.07, - depth * 0.35), letters: extrude(shapes, depth, 0.008, 0) }
+        }
+
+        // A real ball: seams and two caps
+        const { ballRadius } = this.config
+        this.ball = {
+            body: new THREE.SphereGeometry(ballRadius, 40, 28),
+            seam: new THREE.TorusGeometry(ballRadius, 0.025, 10, 56),
+            cap: new THREE.SphereGeometry(ballRadius * 1.012, 28, 10, 0, Math.PI * 2, 0, 0.42)
         }
     }
 
     createGroup(name)
     {
-        const model = this.models[name]
+        const { outline, letters } = this.models[name]
         const group = new THREE.Group()
-        group.add(
-            new THREE.Mesh(model.halo, this.materials.halo),
-            new THREE.Mesh(model.outline, this.materials.outline),
-            new THREE.Mesh(model.letters, this.faces),
-            new THREE.Mesh(model.reading, this.materials.reading)
-        )
+        group.add(new THREE.Mesh(outline, this.materials.outline), new THREE.Mesh(letters, this.faces))
+        group.children[1].castShadow = true
         group.rotation.order = 'ZXY'
+        this.scene.add(group)
+        return group
+    }
+
+    createBall()
+    {
+        const { body, seam, cap } = this.ball
+        const { rubber, line, cap: yellow } = this.materials
+        const group = new THREE.Group()
+        const ball = new THREE.Group()
+        ball.add(new THREE.Mesh(body, rubber), new THREE.Mesh(seam, line), new THREE.Mesh(seam, line), new THREE.Mesh(cap, yellow), new THREE.Mesh(cap, yellow))
+        ball.children[0].castShadow = true
+        ball.children[2].rotation.y = Math.PI / 2
+        ball.children[4].rotation.x = Math.PI
+        ball.rotation.set(0.7, 0.5, 0)
+        group.add(ball)
         this.scene.add(group)
         return group
     }
@@ -149,18 +136,18 @@ export default class Words extends EventEmitter
     {
         const model = this.models[name]
         this.makeRoom()
+        scale *= this.isNarrow() ? 0.8 : 1
 
         const body = {
             kind: 'word',
             name,
             group: this.createGroup(name),
-            sticker: null,
             x,
             y,
             velocityX,
             velocityY,
             angle: (Math.random() - 0.5) * 0.5,
-            spin: (Math.random() - 0.5) * 3,
+            spin: (Math.random() - 0.5) * 2,
             flip: 0,
             scale,
             grow: 0, // 0 to 1, pops in and shrinks away
@@ -178,6 +165,11 @@ export default class Words extends EventEmitter
         return body
     }
 
+    isNarrow()
+    {
+        return this.stage.play.right - this.stage.play.left < this.config.narrow
+    }
+
     // The oldest loose word goes first
     makeRoom()
     {
@@ -191,22 +183,21 @@ export default class Words extends EventEmitter
                 oldest = oldest ?? body
             }
         }
-        if(count >= this.config.max)
+        const [few, many] = this.config.max
+        if(count >= (this.crowd || (this.isNarrow() ? few : many)))
         {
             oldest.life = 0
         }
     }
 
-    // The ball is a sticker with physics
-    addBall(sticker, velocityX, velocityY)
+    // Off the sheet it is a sticker, in the world it is a ball
+    addBall(x, y, velocityX, velocityY)
     {
         const radius = this.config.ballRadius
-        const { x, y } = sticker.group.position
         const body = {
             kind: 'ball',
             name: 'ball',
-            group: sticker.group,
-            sticker,
+            group: this.createBall(),
             x,
             y,
             velocityX,
@@ -214,7 +205,7 @@ export default class Words extends EventEmitter
             angle: 0,
             spin: - velocityX * 1.4,
             flip: 0,
-            scale: radius / (58 * this.experience.config.stage.artUnit),
+            scale: 1,
             grow: 1,
             squash: 0,
             halfWidth: radius,
@@ -225,7 +216,6 @@ export default class Words extends EventEmitter
             thrown: 1.5,
             quiet: 0
         }
-        sticker.flatten()
         this.limit(body)
         this.bodies.push(body)
         return body
@@ -256,6 +246,7 @@ export default class Words extends EventEmitter
         body.float = false
         body.velocityX = body.velocityY = 0
         body.squash = 0.6
+        this.front.add(body.group) // Over the sheet, like everything you hold
         this.trigger('grab', [body])
     }
 
@@ -273,6 +264,7 @@ export default class Words extends EventEmitter
     release(body, x, y, velocityX, velocityY, isTap)
     {
         body.held = false
+        this.scene.add(body.group)
         body.life = Math.max(body.life, this.config.life * 0.6)
         if(isTap)
         {
@@ -357,8 +349,16 @@ export default class Words extends EventEmitter
         body.angle += body.spin * delta
         body.flip *= Math.exp(- delta * 3)
 
+        // Words want to be read: they turn upright unless somebody just threw them
+        if(body.kind === 'word' && body.thrown === 0)
+        {
+            this.upright(body, delta * 4)
+        }
+
         // Walls and ceiling
-        const { left, right } = this.stage.play
+        const inset = this.inFront ? 0.4 : 0 // Closer things reach the edge sooner
+        const left = this.stage.play.left + inset
+        const right = this.stage.play.right - inset
         const top = this.stage.screen.top
         const side = Math.min(body.halfWidth, (right - left) / 2)
         if(body.x < left + side || body.x > right - side)
@@ -405,11 +405,16 @@ export default class Words extends EventEmitter
             }
             else
             {
-                const upright = Math.round(body.angle / (Math.PI * 2)) * Math.PI * 2
-                body.angle += (upright - body.angle) * (1 - Math.exp(- delta * 9))
-                body.spin *= Math.exp(- delta * 8)
+                this.upright(body, delta * 9)
             }
         }
+    }
+
+    upright(body, amount)
+    {
+        const target = Math.round(body.angle / (Math.PI * 2)) * Math.PI * 2
+        body.angle += (target - body.angle) * (1 - Math.exp(- amount))
+        body.spin *= Math.exp(- amount)
     }
 
     // Two boxes push apart along the shallower side
@@ -511,7 +516,7 @@ export default class Words extends EventEmitter
         const grow = Math.max(0.0001, body.grow * (1 + Math.sin(Math.min(body.grow, 1) * Math.PI) * 0.35)) * body.scale
         const wobble = body.squash * Math.cos(body.squash * 12) * 0.35
         group.scale.set(grow * (1 + wobble), grow * (1 - wobble), Math.max(grow, 0.0001))
-        group.position.set(body.x, body.y, body.held ? 18 : this.inFront ? 5 : - 3)
+        group.position.set(body.x, body.y, body.held ? 0.8 : this.inFront ? 0.9 : body.kind === 'ball' ? 0.9 : - 0.9)
         if(body.kind === 'ball')
         {
             group.rotation.z = body.angle
@@ -568,14 +573,10 @@ export default class Words extends EventEmitter
     remove(index)
     {
         const [body] = this.bodies.splice(index, 1)
-        if(body.sticker)
+        body.group.removeFromParent() // Geometry is shared, freed in destroy()
+        if(body.kind === 'ball')
         {
-            body.sticker.destroy()
             this.trigger('ballGone')
-        }
-        else
-        {
-            this.scene.remove(body.group) // Geometry is shared, freed in destroy()
         }
     }
 
@@ -583,16 +584,17 @@ export default class Words extends EventEmitter
     {
         for(const body of this.bodies)
         {
-            body.sticker ? body.sticker.destroy() : this.scene.remove(body.group)
+            body.group.removeFromParent()
         }
         this.bodies.length = 0
         for(const name in this.models)
         {
-            const { halo, outline, letters, reading } = this.models[name]
-            halo.dispose()
-            outline.dispose()
-            letters.dispose()
-            reading.dispose()
+            this.models[name].outline.dispose()
+            this.models[name].letters.dispose()
+        }
+        for(const name in this.ball)
+        {
+            this.ball[name].dispose()
         }
         for(const name in this.materials)
         {

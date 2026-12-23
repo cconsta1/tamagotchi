@@ -18,7 +18,7 @@ export default class Egg extends EventEmitter
         this.time = this.experience.time
 
         // Setup
-        this.sticker = new Sticker('shell', art.egg(), { scale: 0.95 })
+        this.sticker = new Sticker('shell', art.egg(), { scale: 0.95, curlRadius: 0.34 })
         this.taps = 0
         this.progress = { value: 0 }
         this.pulled = 0
@@ -35,7 +35,7 @@ export default class Egg extends EventEmitter
     {
         if(!this.gone && !this.sticker.held)
         {
-            this.sticker.place(0, this.stage.groundAt(0) + 1.6, 2, 0)
+            this.sticker.place(0, this.stage.groundAt(0) + 1.6, 1.3, 0)
         }
     }
 
@@ -61,7 +61,7 @@ export default class Egg extends EventEmitter
             if(!sticker.attached)
             {
                 this.gone = true
-                sticker.group.position.z = 16
+                sticker.lift()
                 this.trigger('open')
             }
             return
@@ -126,7 +126,7 @@ export default class Egg extends EventEmitter
             this.sticker.flatten()
             return
         }
-        this.sticker.setCurl(0.6, 0.8, extent * (1 - this.progress.value * 0.75), 0.18)
+        this.sticker.setCurl(0.6, 0.8, extent * (1 - this.progress.value * 0.75))
     }
 
     toss(velocityX, velocityY)
@@ -135,7 +135,7 @@ export default class Egg extends EventEmitter
         this.sticker.held = false
         this.velocityX = Math.max(- 14, Math.min(14, velocityX))
         this.velocityY = Math.max(- 6, Math.min(14, velocityY))
-        this.sticker.group.position.z = 16
+        this.sticker.lift()
     }
 
     update(delta)

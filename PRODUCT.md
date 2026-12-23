@@ -1,5 +1,5 @@
 <!-- impeccable:product-schema 1 -->
-# Peta Peta
+# Sticker Bot
 
 Lines marked (inferred) come from the code and the chat, and the owner has not confirmed them.
 
@@ -13,7 +13,7 @@ People who open a link and want something charming within ten seconds, on a phon
 
 ## Product Purpose
 
-A virtual pet made of stickers. You peel things off a sheet and slap them on the world. The pet turns into what it eats, and its sound words are solid letters you can grab and throw. It should be memorable enough that people show it to somebody else.
+A 3D robot pet you look after with stickers. You peel things off a sheet and slap them on the world. The robot turns into what it eats, and its sound words are solid letters you can grab and throw. It has to be obvious at a glance that this is real 3D, made with three.js. It should be memorable enough that people show it to somebody else.
 
 ## Positioning
 
@@ -28,14 +28,14 @@ Other virtual pets are run with buttons. Here the sticker is the control: feedin
 ## Capabilities and Constraints
 
 - three.js, GSAP and lil-gui are the only runtime dependencies.
-- All art is drawn in code and all sound is synthesized. No downloaded models or samples.
-- Characters are original. Nothing is copied from Tamagotchi or Nintendo.
+- The robot is the RobotExpressive model (CC0). Everything else is made in code, and all sound is synthesized.
+- Nothing is copied from Tamagotchi or Nintendo.
 
 ## Brand Commitments
 
-- The name Peta Peta, the sound of sticking things on (ペタペタ).
-- The pet, Nuppo, and the forms it takes from its food.
-- The approved direction board: `design/directions/1-peta-peta.png`, plus the sound words from `3-gao-chan.png`.
+- The robot from the first version of the project stays the star.
+- English only: every word, name and sound.
+- The name Sticker Bot (inferred).
 
 ## Product Principles
 
@@ -48,5 +48,5 @@ Other virtual pets are run with buttons. Here the sticker is the control: feedin
 
 - Every sticker is also a labelled button for keyboards and screen readers.
 - Text meets WCAG AA contrast, and buttons are at least 44px.
-- Reduced motion turns off camera shake, paper sway and interface animation.
+- Reduced motion turns off camera shake, camera sway, drifting scenery and interface animation.
 - No state is shown by colour alone: a low need also peels away and flaps.

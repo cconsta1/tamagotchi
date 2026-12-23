@@ -46,7 +46,7 @@ export default class Mess extends EventEmitter
     put(item)
     {
         const x = item.ratio * (this.stage.getWalkRange() + 0.6)
-        item.sticker.place(x, this.stage.groundAt(x) - 0.15, 1.2, item.ratio * - 0.12)
+        item.sticker.place(x, this.stage.groundAt(x) + 0.42, 0.9, item.ratio * - 0.12)
     }
 
     layout()
@@ -98,7 +98,7 @@ export default class Mess extends EventEmitter
             if(!sticker.attached)
             {
                 item.state = 'held'
-                sticker.group.position.z = 16
+                sticker.lift()
                 this.trigger('off', [sticker.group.position.x, sticker.group.position.y])
                 this.trigger('change', [this.count()])
             }
@@ -132,7 +132,7 @@ export default class Mess extends EventEmitter
         item.sticker.held = false
         item.velocityX = Math.max(- 14, Math.min(14, velocityX))
         item.velocityY = Math.max(- 4, Math.min(14, velocityY))
-        item.sticker.group.position.z = 16
+        item.sticker.lift()
         item.sticker.setCurl(0, - 1, item.sticker.getExtent(0, 1) * 0.35, 0.3)
     }
 

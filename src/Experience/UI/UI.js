@@ -11,6 +11,7 @@ const BADGES = {
 }
 const RADIUS = 58 // Badge, in its own drawing units
 const TOOLS = { soap: 'Soap: wash it', ball: 'Ball: play catch', moon: 'Moon: put it to bed', storm: 'Storm cloud: shout it down' }
+const BLANK = '#dde6f1'
 const PAGES = ['#ffd90f', '#7fd4f7', '#ffb0cc', '#9fe5a6', '#ffbf80', '#c9f1ff', '#ffa3ad', '#cfc6ff']
 
 // The only class that touches the DOM. It also measures the page, so CSS decides
@@ -39,10 +40,12 @@ export default class UI extends EventEmitter
         this.captionTimer = 0
         this.found = new Set()
         this.lastFound = null
+        this.portraits = [] // Pictures the album is still waiting for
         this.hud = { score: - 1, health: - 1, seconds: - 1, multiplier: - 1 }
 
         this.setLogo()
         this.setBadges()
+        this.setGuide()
         this.setSlots()
         this.setLoader()
         this.setButtons()
@@ -64,33 +67,52 @@ export default class UI extends EventEmitter
     // The logo is drawn from outlines, so it is right before any font has loaded
     setLogo()
     {
-        const word = (offsetY) =>
+        const draw = (word) =>
         {
             let x = 0
             let path = ''
-            for(const letter of 'PETA')
+            for(const letter of word)
             {
-                const { advance, shapes } = glyphs.logo[letter]
-                for(const contours of shapes)
+                const { advance, shapes } = glyphs[letter]
+                for(const points of shapes.flat())
                 {
-                    for(const points of contours)
+                    for(let i = 0; i < points.length; i += 2)
                     {
-                        for(let i = 0; i < points.length; i += 2)
-                        {
-                            path += `${i ? 'L' : 'M'}${Math.round(x + points[i])} ${Math.round(offsetY - points[i + 1])}`
-                        }
-                        path += 'Z'
+                        path += `${i ? 'L' : 'M'}${Math.round(x + points[i])} ${Math.round(- points[i + 1])}`
                     }
+                    path += 'Z'
                 }
                 x += advance
             }
             return { path, width: x }
         }
-        const first = word(0)
-        const line = (y, x, turn) => `<g transform="translate(${x} ${y}) rotate(${turn})"><path d="${first.path}" class="logo__halo"/><path d="${first.path}" class="logo__ink"/><path d="${first.path}" fill-rule="evenodd" class="logo__fill"/></g>`
-        const svg = `<svg viewBox="-160 -960 ${Math.round(first.width + 620)} 1980">${line(0, 0, - 5)}${line(830, 300, - 5)}</svg>`
+        const first = draw('STICKER')
+        const second = draw('BOT')
+        const line = ({ path }, x, y) => `<g transform="translate(${x} ${y}) rotate(-5)"><path d="${path}" class="logo__halo"/><path d="${path}" class="logo__ink"/><path d="${path}" fill-rule="evenodd" class="logo__fill"/></g>`
+        const indent = first.width - second.width * 0.92
+        const svg = `<svg viewBox="-170 -1270 ${Math.round(first.width + 340)} 2030">${line(first, 0, 0)}${line(second, indent, 600)}</svg>`
         this.elements.logo.innerHTML = svg
         this.elements.loaderLogo.innerHTML = svg
+    }
+
+    // The guide shows the same stickers you are about to peel
+    setGuide()
+    {
+        for(const line of this.elements.guide.querySelectorAll('[data-icon]'))
+        {
+            line.insertAdjacentHTML('afterbegin', toSVG(art.item(line.dataset.icon), 56, 56, 'class="guide__icon" aria-hidden="true"'))
+        }
+    }
+
+    openGuide()
+    {
+        const { guide } = this.elements
+        if(guide.open || this.state === 'loading' || this.state === 'storm')
+        {
+            return
+        }
+        guide.showModal()
+        guide.scrollTop = 0
     }
 
     // Round stickers. As a need drops, the corner folds back further
@@ -234,6 +256,13 @@ export default class UI extends EventEmitter
 
         this.elements.albumButton.onclick = () => this.openAlbum()
         this.elements.albumClose.onclick = () => this.elements.album.close()
+        this.elements.albumGuide.onclick = () =>
+        {
+            this.elements.album.close()
+            this.openGuide()
+        }
+        this.elements.guideButton.onclick = () => this.openGuide()
+        this.elements.guideClose.onclick = () => this.elements.guide.close()
     }
 
     setKeyboard()
@@ -252,6 +281,10 @@ export default class UI extends EventEmitter
             {
                 this.openAlbum()
             }
+            else if(event.code === 'KeyH')
+            {
+                this.openGuide()
+            }
             else if(this.state === 'storm' && event.code === 'Escape')
             {
                 this.trigger('action', ['stopStorm'])
@@ -268,13 +301,16 @@ export default class UI extends EventEmitter
     setDialogs()
     {
         // A click on the backdrop lands on the dialog itself
-        this.elements.album.onclick = (event) =>
+        for(const dialog of [this.elements.album, this.elements.guide])
         {
-            const { left, right, top, bottom } = this.elements.album.getBoundingClientRect()
-            const outside = event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom
-            if(event.target === this.elements.album && outside)
+            dialog.onclick = (event) =>
             {
-                this.elements.album.close()
+                const { left, right, top, bottom } = dialog.getBoundingClientRect()
+                const outside = event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom
+                if(event.target === dialog && outside)
+                {
+                    dialog.close()
+                }
             }
         }
 
@@ -425,7 +461,7 @@ export default class UI extends EventEmitter
         }
 
         const left = FOODS.length ** 2 - this.found.size
-        albumNote.textContent = left ? 'Two snacks make a sticker. The first is the body, the second is the hat.' : 'Every single one. Wow.'
+        albumNote.textContent = left ? 'Two snacks make a robot. The first is the body, the second is the hat.' : 'Every single one. Wow.'
         const cells = []
         for(const body of FOODS)
         {
@@ -435,6 +471,7 @@ export default class UI extends EventEmitter
             }
         }
         albumGrid.replaceChildren(...cells)
+        this.portraits = [...albumGrid.querySelectorAll('img')]
         album.showModal()
         album.scrollTop = 0
     }
@@ -445,23 +482,44 @@ export default class UI extends EventEmitter
         const key = `${body}-${top}`
         const isFound = this.found.has(key)
         cell.className = 'cell'
+        const paper = isFound ? PAGES[(FOODS.indexOf(body) * 3 + FOODS.indexOf(top)) % PAGES.length] : BLANK
+        cell.style.backgroundColor = paper
+        const picture = `<img class="cell__art" alt="" width="112" height="112" data-paper="${paper}" data-portrait="${isFound ? key : 'unknown'}">`
         if(isFound)
         {
             cell.classList.add('is-found')
-            cell.style.backgroundColor = PAGES[(FOODS.indexOf(body) * 3 + FOODS.indexOf(top)) % PAGES.length]
-            cell.innerHTML = `${toSVG(art.portrait(body, top), 120, 120, 'class="cell__art" aria-hidden="true"')}<span class="cell__name">${nameOf(body, top)}</span>`
+            cell.innerHTML = `${picture}<span class="cell__name">${nameOf(body, top)}</span>`
             cell.classList.toggle('is-latest', key === this.lastFound)
             return cell
         }
 
         const snack = (name) => toSVG(art.item(name), 32, 32, 'class="cell__snack"')
         const recipe = body === top ? `${LABELS[body]}, twice` : `${LABELS[body]}, then ${LABELS[top]}`
-        cell.innerHTML = `${toSVG(art.silhouette(), 120, 120, 'class="cell__art" aria-hidden="true"')}<span class="cell__recipe" aria-hidden="true">${snack(body)}${snack(top)}</span><span class="visually-hidden">Not found yet: ${recipe}</span>`
+        cell.innerHTML = `${picture}<span class="cell__recipe" aria-hidden="true">${snack(body)}${snack(top)}</span><span class="visually-hidden">Not found yet: ${recipe}</span>`
         return cell
+    }
+
+    // Robots are photographed a couple at a time, so opening the album never stutters
+    developPortraits()
+    {
+        const { portraits } = this.world
+        let fresh = 0
+        while(this.portraits.length && fresh < 2)
+        {
+            const image = this.portraits.shift()
+            const key = image.dataset.portrait
+            fresh += portraits.has(key) ? 0 : 1
+            image.src = portraits.get(key, image.dataset.paper)
+        }
     }
 
     update()
     {
+        if(this.portraits.length)
+        {
+            this.developPortraits()
+        }
+
         if(this.captionTimer > 0)
         {
             this.captionTimer -= this.time.delta * 0.001
@@ -480,9 +538,11 @@ export default class UI extends EventEmitter
         this.resources.off('error.ui')
         document.removeEventListener('click', this.onClick)
         window.removeEventListener('keydown', this.onKeyDown)
-        const { album, albumButton, albumClose, albumGrid, badges, result, sheet } = this.elements
-        albumButton.onclick = albumClose.onclick = album.onclick = result.onclose = null
-        for(const dialog of [album, result])
+        const { album, albumButton, albumClose, albumGrid, albumGuide, badges, guide, guideButton, guideClose, result, sheet } = this.elements
+        albumButton.onclick = albumClose.onclick = albumGuide.onclick = album.onclick = result.onclose = null
+        guide.onclick = guideButton.onclick = guideClose.onclick = null
+        guide.querySelectorAll('.guide__icon').forEach((icon) => icon.remove())
+        for(const dialog of [album, guide, result])
         {
             if(dialog.open)
             {
@@ -490,6 +550,7 @@ export default class UI extends EventEmitter
             }
         }
         albumGrid.replaceChildren()
+        this.portraits.length = 0
         badges.replaceChildren()
         sheet.replaceChildren()
         this.canvas.style.cursor = ''

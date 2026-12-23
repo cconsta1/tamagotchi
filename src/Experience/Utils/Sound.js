@@ -5,17 +5,17 @@ const VOWELS = { a: [980, 1650], i: [360, 3000], u: [400, 1200], e: [600, 2500],
 
 // Sound words, spoken: consonant, vowel, length. Pitch is relative to the pet's voice
 const SPEECH = {
-    peta: { pitch: 1.1, bend: - 0.12, syllables: [['p', 'e', 0.08], ['t', 'a', 0.15]] },
-    peri: { pitch: 1.2, bend: 0.25, syllables: [['p', 'e', 0.07], ['r', 'i', 0.13]] },
-    guu: { pitch: 0.42, bend: - 0.35, growl: 24, syllables: [['g', 'u', 0.2], ['', 'o', 0.16], ['', 'u', 0.34]] },
-    mogu: { pitch: 0.95, bend: 0.05, syllables: [['m', 'o', 0.1], ['g', 'u', 0.1]] },
-    boyon: { pitch: 0.8, bend: 0.75, syllables: [['b', 'o', 0.09], ['y', 'o', 0.13], ['', 'n', 0.14]] },
-    goshi: { pitch: 0.95, bend: 0.1, syllables: [['g', 'o', 0.08], ['s', 'i', 0.09]] },
-    suya: { pitch: 0.7, bend: - 0.2, soft: true, syllables: [['s', 'u', 0.24], ['y', 'a', 0.4]] },
-    kira: { pitch: 1.5, bend: 0.3, syllables: [['k', 'i', 0.08], ['r', 'a', 0.2]] },
-    don: { pitch: 0.62, bend: - 0.3, thump: true, syllables: [['d', 'o', 0.15], ['', 'n', 0.16]] },
-    puu: { pitch: 0.55, bend: 0.2, growl: 40, syllables: [['p', 'u', 0.36]] },
-    gao: { pitch: 0.7, bend: - 0.15, growl: 32, syllables: [['g', 'a', 0.16], ['', 'o', 0.26]] },
+    slap: { pitch: 1.1, bend: - 0.12, syllables: [['s', 'a', 0.16], ['p', '', 0.05]] },
+    peel: { pitch: 1.1, bend: 0.35, syllables: [['p', 'i', 0.22], ['', 'u', 0.07]] },
+    grr: { pitch: 0.42, bend: - 0.3, growl: 24, syllables: [['g', 'u', 0.2], ['r', 'u', 0.5]] },
+    nom: { pitch: 0.95, bend: 0.05, syllables: [['', 'o', 0.11], ['', 'n', 0.12]] },
+    boing: { pitch: 0.8, bend: 0.75, syllables: [['b', 'o', 0.1], ['', 'i', 0.1], ['', 'n', 0.16]] },
+    scrub: { pitch: 0.95, bend: 0.1, syllables: [['s', 'u', 0.08], ['k', 'a', 0.12], ['b', '', 0.04]] },
+    zzz: { pitch: 0.7, bend: - 0.2, soft: true, syllables: [['s', 'u', 0.3], ['', 'i', 0.36]] },
+    wow: { pitch: 1.25, bend: 0.25, syllables: [['', 'u', 0.06], ['', 'a', 0.18], ['', 'u', 0.12]] },
+    boom: { pitch: 0.62, bend: - 0.3, thump: true, syllables: [['b', 'u', 0.2], ['', 'n', 0.16]] },
+    toot: { pitch: 0.55, bend: 0.2, growl: 40, syllables: [['t', 'u', 0.34], ['t', '', 0.04]] },
+    rawr: { pitch: 0.7, bend: - 0.15, growl: 32, syllables: [['r', 'a', 0.2], ['', 'o', 0.26]] },
     ah: { pitch: 1.25, bend: 0.3, syllables: [['', 'a', 0.12]] },
     hee: { pitch: 1.4, bend: - 0.1, syllables: [['', 'i', 0.07], ['', 'i', 0.07], ['', 'i', 0.09]] },
     huh: { pitch: 1.05, bend: 0.5, syllables: [['', 'u', 0.14]] }
@@ -422,6 +422,11 @@ export default class Sound
         for(const [consonant, vowel, duration] of syllables)
         {
             this.consonant(consonant, time, output)
+            if(!vowel) // A word can end on a bare consonant
+            {
+                time += duration
+                continue
+            }
             const [first, second] = VOWELS[vowel]
             const glide = consonant === 'y' || consonant === 'r' ? 0.03 : 0.012
             filters[0].frequency.setTargetAtTime(first, time, glide)

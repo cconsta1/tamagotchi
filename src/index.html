@@ -2,14 +2,25 @@
 <html lang="en">
 
 <head>
-    <title>Peta Peta</title>
+    <title>Sticker Bot: a 3D robot pet that becomes what it eats</title>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="description" content="A sticker pet you peel, slap and feed. It turns into whatever it eats.">
+    <meta name="description" content="A 3D robot pet you feed with stickers. Peel one, slap it on, and it turns into whatever it eats.">
+    <link rel="canonical" href="https://tamagotchi-lake.vercel.app/">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Sticker Bot">
+    <meta property="og:title" content="Sticker Bot: a 3D robot pet that becomes what it eats">
+    <meta property="og:description" content="Peel a sticker, slap it on, and collect all 64 robots. Free to play in your browser.">
+    <meta property="og:url" content="https://tamagotchi-lake.vercel.app/">
+    <meta property="og:image" content="https://tamagotchi-lake.vercel.app/share.jpg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="A cheerful 3D robot with an ice cream hat on a small green planet, between the solid words RAWR and BOING">
+    <meta name="twitter:card" content="summary_large_image">
     <meta name="theme-color" content="#25b4ee">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-title" content="Peta Peta">
+    <meta name="apple-mobile-web-app-title" content="Sticker Bot">
     <link rel="icon" type="image/svg+xml" href="icon.svg">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -21,7 +32,7 @@
     <canvas class="webgl" aria-hidden="true"></canvas>
 
     <main class="app" data-ui="app" data-state="loading">
-        <h1 class="visually-hidden">Peta Peta</h1>
+        <h1 class="visually-hidden">Sticker Bot</h1>
 
         <header class="top">
             <!-- One badge per need, added by UI.js. They peel off as the need runs low -->
@@ -35,6 +46,12 @@
 
             <div class="tools">
                 <button class="button button--stop" type="button" data-action="stopStorm">Stop</button>
+                <button class="tool tool--help" type="button" data-ui="guideButton" aria-haspopup="dialog" aria-label="How to play">
+                    <svg viewBox="0 0 48 48" aria-hidden="true">
+                        <path class="ink-line tool__question" fill="none" d="M16 18q0-9 8-9t8 8q0 5-5 8q-3 2-3 6"/>
+                        <circle cx="24" cy="39.500" r="3.500" fill="#17276b"/>
+                    </svg>
+                </button>
                 <button class="tool" type="button" data-ui="mute" data-action="toggleMute" aria-pressed="false" aria-label="Mute sound">
                     <svg viewBox="0 0 48 48" aria-hidden="true">
                         <path class="ink-line" fill="#ffd90f" d="M8 18h8l11-9v30l-11-9H8z"/>
@@ -72,7 +89,25 @@
             <button class="button" type="button" data-ui="albumClose">Close</button>
         </div>
         <p class="album__note" data-ui="albumNote"></p>
+        <button class="button album__guide" type="button" data-ui="albumGuide">How to play</button>
         <ul class="album__grid" data-ui="albumGrid"></ul>
+    </dialog>
+
+    <dialog class="album guide" data-ui="guide" aria-labelledby="guide-title">
+        <div class="album__head">
+            <h2 class="album__title" id="guide-title">How to play</h2>
+            <button class="button" type="button" data-ui="guideClose">Close</button>
+        </div>
+        <!-- UI.js draws the sticker named in data-icon beside each line -->
+        <ul class="guide__list">
+            <li data-icon="egg"><strong>Hatch it.</strong> Drag a corner of the egg to peel it, or tap it three times.</li>
+            <li data-icon="berry"><strong>Feed it.</strong> Drag a snack onto the robot. It turns into what it eats: the newest snack is the hat, the one before is the body.</li>
+            <li data-icon="ball"><strong>Play.</strong> Throw the ball at it, tap it to pet it, or pick it up. You can grab the big words and throw them too.</li>
+            <li data-icon="soap"><strong>Wash it.</strong> Rub it with the soap. Peel any mess off the grass.</li>
+            <li data-icon="moon"><strong>Put it to bed.</strong> Stick the moon in the sky. Peel it off to wake the robot.</li>
+            <li data-icon="storm"><strong>Beat the storm.</strong> Drag out the storm cloud, then flick the robot's words up at it until it cheers up.</li>
+        </ul>
+        <p class="guide__note">The four round stickers at the top are its needs. They peel off as it gets hungry, bored, dirty or tired. Tap one to see what helps. Drag the sky to look around, and try to fill the album with all 64 robots.</p>
     </dialog>
 
     <dialog class="result" data-ui="result" aria-labelledby="result-title">
@@ -85,7 +120,7 @@
         </div>
     </dialog>
 
-    <noscript>Peta Peta needs JavaScript to run.</noscript>
+    <noscript>Sticker Bot needs JavaScript to run.</noscript>
     <script type="module" src="script.js"></script>
 </body>
 

@@ -18,6 +18,7 @@ export default class Hand
         this.y = 0
         this.cursor = ''
         this.onCursor = null
+        this.looking = false // Dragging on nothing moves the view
 
         this.setPointer()
     }
@@ -28,6 +29,7 @@ export default class Hand
         {
             this.locate()
             const owner = this.find()
+            this.looking = !owner
             if(!owner)
             {
                 return
@@ -50,6 +52,7 @@ export default class Hand
 
         this.pointer.on('up.hand', (isTap) =>
         {
+            this.looking = false
             if(!this.owner)
             {
                 return
@@ -109,6 +112,11 @@ export default class Hand
 
     update(delta)
     {
+        if(this.looking)
+        {
+            const { velocity } = this.pointer
+            this.experience.camera.look(- velocity.x * this.stage.unit * delta, velocity.y * this.stage.unit * delta)
+        }
         if(this.owner && this.pointer.hasMoved)
         {
             this.locate()

@@ -9,7 +9,6 @@
     --red: #ff4a5e;
     --cover: #d92c45; /* Red dark enough for white lettering */
     --sheet: #eaf2fb;
-    --print: #cfdef0;
 
     --display: 'Cherry Bomb One', 'Arial Rounded MT Bold', system-ui, sans-serif;
     --body: 'M PLUS Rounded 1c', 'Arial Rounded MT Bold', system-ui, sans-serif;
@@ -152,7 +151,7 @@ h1, h2, p, ul
     margin: 2px;
     padding: 0;
     border: 0;
-    border-radius: 18px;
+    border-radius: 16px;
     background: none;
 }
 
@@ -283,9 +282,9 @@ button
 .album-button__count
 {
     padding: 0 7px;
-    border-radius: 7px;
+    border-radius: 8px;
     background: var(--white);
-    font-size: 13px;
+    font-size: 14px;
     font-weight: 800;
     line-height: 17px;
     font-variant-numeric: tabular-nums;
@@ -402,7 +401,7 @@ button
     width: max-content;
     max-width: min(100% - 32px, 420px);
     padding: 7px 16px;
-    border-radius: 14px;
+    border-radius: 16px;
     background: var(--ink);
     color: var(--white);
     text-align: center;
@@ -465,7 +464,7 @@ button
     position: absolute;
     top: 0;
     left: 50%;
-    width: min(46%, 22dvh, 260px);
+    width: min(62%, 30dvh, 320px);
     transform: translateX(-50%);
 }
 
@@ -494,6 +493,8 @@ button
 .app[data-state='egg'] .badges,
 .app[data-state='egg'] .album-button,
 .app[data-state='loading'] .badges,
+.app[data-state='loading'] .tool--help,
+.app[data-state='storm'] .tool--help,
 .app[data-state='storm'] .badges,
 .app[data-state='storm'] .album-button
 {
@@ -614,7 +615,7 @@ button
     height: 18px;
     overflow: hidden;
     border: 4px solid var(--ink);
-    border-radius: 10px;
+    border-radius: 12px;
     background: var(--white);
 }
 
@@ -693,6 +694,58 @@ dialog[open]
     font: 400 32px/1 var(--display);
 }
 
+.album__guide
+{
+    display: none;
+    margin-bottom: 14px;
+}
+
+.guide
+{
+    width: min(100vw - 20px, 620px);
+    height: fit-content;
+    max-height: calc(100dvh - 20px);
+}
+
+.guide__list
+{
+    display: grid;
+    gap: 14px;
+    padding: 18px 2px 14px;
+    list-style: none;
+}
+
+.guide__list li
+{
+    display: grid;
+    grid-template-columns: 56px 1fr;
+    column-gap: 12px;
+    align-items: center;
+}
+
+.guide__list strong
+{
+    display: block;
+    font: 400 20px/1.2 var(--display);
+}
+
+.guide__icon
+{
+    grid-row: span 2;
+}
+
+.guide__note
+{
+    padding: 14px 2px 4px;
+    border-top: 3px solid var(--ink);
+    text-wrap: pretty;
+}
+
+.tool__question
+{
+    stroke-width: 6;
+}
+
 .album__note
 {
     padding: 14px 2px;
@@ -717,7 +770,6 @@ dialog[open]
     min-width: 0;
     padding: 6px 2px 8px;
     border-radius: 12px;
-    background: #dde6f1;
 }
 
 .cell.is-latest
@@ -728,13 +780,8 @@ dialog[open]
 
 .cell__art
 {
-    width: min(100%, 92px);
+    width: min(100%, 96px);
     height: auto;
-}
-
-.is-found .cell__art
-{
-    filter: drop-shadow(0 2px 0 var(--white)) drop-shadow(0 -2px 0 var(--white)) drop-shadow(2px 0 0 var(--white)) drop-shadow(-2px 0 0 var(--white));
 }
 
 .cell__name
@@ -782,7 +829,7 @@ dialog[open]
 
 .result__title
 {
-    font: 400 28px/1.1 var(--display);
+    font: 400 32px/1.1 var(--display);
 }
 
 .result__score
@@ -868,12 +915,26 @@ dialog[open]
 
     .result__score
     {
-        font-size: 38px;
+        font-size: 32px;
     }
 
     .result__buttons
     {
         margin-top: 6px;
+    }
+}
+
+/* No room beside the needs, so the way into the guide moves to the album */
+@media (max-width: 599px)
+{
+    .app:not([data-state='egg']) .tool--help
+    {
+        display: none;
+    }
+
+    .album__guide
+    {
+        display: inline-block;
     }
 }
 
@@ -942,7 +1003,7 @@ dialog[open]
 
     .result__title
     {
-        font-size: 34px;
+        font-size: 32px;
     }
 
     .result__score
@@ -990,9 +1051,11 @@ dialog[open]
         margin-top: calc(var(--bar) * -0.7);
     }
 
+    /* Beside the bar, so it has to fit between the needs and the album */
     .caption
     {
         top: calc(var(--edge-top) + 16px);
+        max-width: calc(100% - 720px);
     }
 }
 
@@ -1053,12 +1116,12 @@ dialog[open]
 
     .album-button__label
     {
-        font-size: 17px;
+        font-size: 18px;
     }
 
     .album-button__count
     {
-        font-size: 13px;
+        font-size: 12px;
         line-height: 16px;
     }
 
@@ -1078,12 +1141,12 @@ dialog[open]
 
     .result__title
     {
-        font-size: 28px;
+        font-size: 24px;
     }
 
     .result__score
     {
-        font-size: 40px;
+        font-size: 48px;
     }
 
     .album__grid

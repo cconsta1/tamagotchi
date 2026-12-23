@@ -2,51 +2,13 @@ import * as THREE from 'three'
 import gsap from 'gsap'
 import Experience from '../Experience.js'
 import EventEmitter from '../Utils/EventEmitter.js'
-import { art, ITEM_BOX } from '../Art/Art.js'
+import { art } from '../Art/Art.js'
 import glyphs from '../Art/glyphs.js'
-import Sticker, { createArtPlane, createStickerMaterial, sceneTint } from './Sticker.js'
+import Sticker, { createSilhouetteMaterial } from './Sticker.js'
 
-const vertexShader = /* glsl */`
-    uniform vec2 uSize;
-    varying vec2 vPoint;
-    void main()
-    {
-        vPoint = position.xy * uSize;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-    }
-`
-
-// Backing paper: rounded, inked, with the name printed across it on a slant
-const fragmentShader = /* glsl */`
-    uniform sampler2D uPrint;
-    uniform vec2 uSize;
-    uniform float uCorner;
-    uniform float uLine;
-    uniform float uShadow;
-    uniform vec3 uPaper;
-    uniform vec3 uInk;
-    uniform vec3 uPrintColour;
-    uniform vec3 uTint;
-    varying vec2 vPoint;
-
-    void main()
-    {
-        vec2 q = abs(vPoint) - uSize * 0.5 + uCorner;
-        float distance = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - uCorner;
-        float edge = fwidth(distance);
-        float inside = 1.0 - smoothstep(- edge, edge, distance);
-        if(inside < 0.01)
-        {
-            discard;
-        }
-
-        vec2 uv = mat2(0.97, 0.242, - 0.242, 0.97) * vPoint * vec2(0.5, 1.0) * 0.95;
-        vec3 colour = mix(uPaper, uPrintColour, texture2D(uPrint, uv).r);
-        colour = mix(colour, uInk, smoothstep(- uLine - edge, - uLine + edge, distance));
-        gl_FragColor = vec4(mix(colour * uTint, uInk, uShadow), inside * mix(1.0, 0.22, uShadow));
-        #include <colorspace_fragment>
-    }
-`
+const LOGO = ['STICKER', 'BOT']
+const TILE = [420, 200] // Pixels before the print repeats
+const REST = 0.03 // Just above the card
 
 // The sticker sheet: twelve things to peel. The UI's grid decides where the slots are
 export default class Sheet extends EventEmitter
@@ -56,7 +18,7 @@ export default class Sheet extends EventEmitter
         super()
 
         this.experience = new Experience()
-        this.scene = this.experience.scene
+        this.front = this.experience.front
         this.stage = this.experience.world.stage
         this.config = this.experience.config.sheet
         this.swatch = this.experience.config.palette.swatch
@@ -67,7 +29,7 @@ export default class Sheet extends EventEmitter
         this.away = { value: 0 } // 1 when it has slid off screen
         this.locked = false // Until there is a pet to stick things on
         this.group = new THREE.Group()
-        this.scene.add(this.group)
+        this.front.add(this.group)
 
         this.setPrint()
         this.setPaper()
@@ -75,97 +37,92 @@ export default class Sheet extends EventEmitter
         this.layout()
     }
 
-    // The repeat print, drawn once from the lettering's outlines
+    // The backing paper: the name printed across it, drawn from the lettering's outlines
     setPrint()
     {
         const canvas = document.createElement('canvas')
-        canvas.width = 512
-        canvas.height = 256
+        canvas.width = TILE[0] * 2
+        canvas.height = TILE[1] * 2
         const context = canvas.getContext('2d')
-        context.fillStyle = '#000000'
+        context.fillStyle = this.swatch.sheet
         context.fillRect(0, 0, canvas.width, canvas.height)
-        context.fillStyle = '#ffffff'
+        context.fillStyle = this.swatch.print
 
-        const draw = (x, y, size) =>
+        const draw = (word, x, y, size) =>
         {
-            for(const letter of 'PETA')
+            for(const letter of word)
             {
-                const { advance, shapes } = glyphs.logo[letter]
+                const { advance, shapes } = glyphs[letter]
                 context.beginPath()
-                for(const contours of shapes)
+                for(const points of shapes.flat())
                 {
-                    for(const points of contours)
+                    for(let i = 0; i < points.length; i += 2)
                     {
-                        for(let i = 0; i < points.length; i += 2)
-                        {
-                            const px = x + points[i] * size / 1000
-                            const py = y - points[i + 1] * size / 1000
-                            i === 0 ? context.moveTo(px, py) : context.lineTo(px, py)
-                        }
-                        context.closePath()
+                        const px = x + points[i] * size / 1000
+                        const py = y - points[i + 1] * size / 1000
+                        i === 0 ? context.moveTo(px, py) : context.lineTo(px, py)
                     }
+                    context.closePath()
                 }
                 context.fill('evenodd')
                 x += advance * size / 1000
             }
         }
-        draw(14, 104, 86)
-        draw(270, 104, 86)
-        draw(- 114, 232, 86)
-        draw(142, 232, 86)
-        draw(398, 232, 86)
+        // The second row runs off one side and back in on the other
+        const [first, second] = LOGO
+        draw(first, 40, 140, 112)
+        draw(second, 590, 140, 112)
+        draw(first, 440, 340, 112)
+        draw(first, 440 - canvas.width, 340, 112)
+        draw(second, 160, 340, 112)
 
         this.print = new THREE.CanvasTexture(canvas)
+        this.print.colorSpace = THREE.SRGBColorSpace
         this.print.wrapS = this.print.wrapT = THREE.RepeatWrapping
+        this.print.repeat.set(1 / TILE[0], 1 / TILE[1]) // The card's uvs are its pixels
         this.print.anisotropy = 4
     }
 
-    createPaper(shadow)
-    {
-        return new THREE.ShaderMaterial({
-            vertexShader,
-            fragmentShader,
-            transparent: true,
-            uniforms:
-            {
-                uPrint: { value: this.print },
-                uSize: this.size,
-                uCorner: this.corner,
-                uLine: this.line,
-                uShadow: { value: shadow },
-                uPaper: { value: new THREE.Color(this.swatch.sheet) },
-                uInk: { value: new THREE.Color(this.swatch.ink) },
-                uPrintColour: { value: new THREE.Color(this.swatch.print) },
-                uTint: sceneTint
-            }
-        })
-    }
-
+    // A thick card. Built in pixels and scaled, so it only changes when the page does
     setPaper()
     {
-        this.size = { value: new THREE.Vector2(1, 1) }
-        this.corner = { value: 0.3 }
-        this.line = { value: 0.05 }
-        this.plane = new THREE.PlaneGeometry(1, 1)
+        this.size = new THREE.Vector2()
+        this.built = ''
+        this.materials = [
+            new THREE.MeshPhysicalMaterial({ map: this.print, roughness: 0.55, clearcoat: 0.25 }),
+            new THREE.MeshPhysicalMaterial({ color: this.swatch.edge, roughness: 0.5, clearcoat: 0.3 })
+        ]
+        this.paper = new THREE.Mesh(new THREE.BufferGeometry(), this.materials)
+        this.group.add(this.paper)
+    }
 
-        this.paper = new THREE.Mesh(this.plane, this.createPaper(0))
-        this.shadow = new THREE.Mesh(this.plane, this.createPaper(1))
-        this.paper.position.z = 10
-        this.shadow.position.z = 9.9
-        this.paper.renderOrder = 2
-        this.shadow.renderOrder = 1
-        this.group.add(this.paper, this.shadow)
+    buildPaper(width, height, corner)
+    {
+        const key = `${width} ${height} ${corner}`
+        if(key === this.built)
+        {
+            return
+        }
+        this.built = key
+
+        const x = width / 2
+        const y = height / 2
+        const shape = new THREE.Shape()
+        shape.absarc(x - corner, y - corner, corner, 0, Math.PI / 2)
+        shape.absarc(corner - x, y - corner, corner, Math.PI / 2, Math.PI)
+        shape.absarc(corner - x, corner - y, corner, Math.PI, Math.PI * 1.5)
+        shape.absarc(x - corner, corner - y, corner, Math.PI * 1.5, Math.PI * 2)
+        this.paper.geometry.dispose()
+        this.paper.geometry = new THREE.ExtrudeGeometry(shape, { depth: 14, bevelSize: 3, bevelOffset: - 3, bevelThickness: 3, bevelSegments: 4 }).translate(0, 0, - 17)
     }
 
     // Each slot keeps a printed outline that shows once its sticker is gone
     setSlots()
     {
-        this.ghostPlane = createArtPlane(ITEM_BOX, this.unit)
         this.slots = this.config.items.map((name) =>
         {
-            const map = this.experience.resources.items[name].map
-            const ghost = new THREE.Mesh(this.ghostPlane, createStickerMaterial(map, { fill: this.swatch.hole }))
-            ghost.renderOrder = 3
+            const { map, geometry } = this.experience.resources.items[name]
+            const ghost = new THREE.Mesh(geometry, createSilhouetteMaterial(map, this.swatch.hole))
             this.group.add(ghost)
 
             const slot = { name, ghost, sticker: null, x: 0, y: 0, reach: 0, scale: 1, timer: 0, away: false }
@@ -177,8 +134,7 @@ export default class Sheet extends EventEmitter
     createSticker(slot)
     {
         const sticker = new Sticker(slot.name, art.item(slot.name), { scale: slot.scale })
-        sticker.mesh.renderOrder = 4
-        sticker.shadow.renderOrder = 4
+        sticker.setFront(true)
         this.group.add(sticker.group)
         return sticker
     }
@@ -192,13 +148,10 @@ export default class Sheet extends EventEmitter
         const height = sheet.height * pixel
         const x = this.stage.toX(sheet.x) + width / 2
         const y = this.stage.toY(sheet.y) - height / 2
-        this.size.value.set(width, height)
-        this.corner.value = sheet.corner * pixel
-        this.line.value = 4 * pixel
-        this.paper.position.set(x, y, 10)
-        this.shadow.position.set(x + 0.06, y - 0.1, 9.9)
-        this.paper.scale.set(width, height, 1)
-        this.shadow.scale.set(width, height, 1)
+        this.size.set(width, height)
+        this.buildPaper(sheet.width, sheet.height, Math.min(sheet.corner, sheet.height / 2))
+        this.paper.position.set(x, y, 0)
+        this.paper.scale.setScalar(pixel)
         this.slide()
 
         for(let i = 0; i < this.slots.length; i++)
@@ -208,12 +161,12 @@ export default class Sheet extends EventEmitter
             slot.y = this.stage.toY(slots[i].y)
             slot.reach = slots[i].size * pixel * 0.5
             slot.scale = slots[i].size * pixel * this.config.fill / (150 * this.unit)
-            slot.ghost.position.set(slot.x, slot.y, 10.1)
+            slot.ghost.position.set(slot.x, slot.y, 0.006)
             slot.ghost.scale.setScalar(slot.scale)
             if(slot.sticker && !slot.sticker.held)
             {
                 slot.sticker.setScale(slot.scale)
-                slot.sticker.place(slot.x, slot.y, 10.5, this.getTurn(i))
+                slot.sticker.place(slot.x, slot.y, REST, this.getTurn(i))
             }
         }
     }
@@ -248,7 +201,7 @@ export default class Sheet extends EventEmitter
     grab(slot, x, y)
     {
         slot.sticker.grab(x, y)
-        slot.sticker.group.position.z = 16
+        slot.sticker.group.position.z = this.experience.config.sticker.heldZ
         this.trigger('grab', [slot.name])
     }
 
@@ -277,7 +230,7 @@ export default class Sheet extends EventEmitter
         {
             sticker.settle()
             sticker.setScale(slot.scale)
-            sticker.place(slot.x, slot.y, 10.5, this.getTurn(this.slots.indexOf(slot))) // The screen may have turned while it was held
+            sticker.place(slot.x, slot.y, REST, this.getTurn(this.slots.indexOf(slot))) // The screen may have turned while it was held
             this.trigger('settle')
             return
         }
@@ -303,9 +256,7 @@ export default class Sheet extends EventEmitter
         slot.sticker = null
         slot.away = wait
         slot.timer = this.config.refill
-        sticker.mesh.renderOrder = 0
-        sticker.shadow.renderOrder = 0
-        sticker.setParent(this.scene)
+        sticker.setFront(false)
         return sticker
     }
 
@@ -329,7 +280,7 @@ export default class Sheet extends EventEmitter
             ease: 'power3.out',
             onComplete: () =>
             {
-                sticker.group.position.z = 10.5
+                sticker.group.position.z = REST
                 sticker.slap(this.getTurn(this.slots.indexOf(slot)))
             }
         })
@@ -347,7 +298,7 @@ export default class Sheet extends EventEmitter
     slide()
     {
         const { side } = this.stage.layout
-        const { x, y } = this.size.value
+        const { x, y } = this.size
         this.group.position.x = side ? this.away.value * (x + 1) : 0
         this.group.position.y = side ? 0 : - this.away.value * (y + 1)
         this.group.visible = this.away.value < 1
@@ -390,7 +341,7 @@ export default class Sheet extends EventEmitter
             if(slot.timer <= 0)
             {
                 slot.sticker = this.createSticker(slot)
-                slot.sticker.place(slot.x, slot.y, 10.5, this.getTurn(i))
+                slot.sticker.place(slot.x, slot.y, REST, this.getTurn(i))
                 slot.sticker.appear(slot.scale)
                 slot.sticker.group.visible = !this.locked
                 this.trigger('printed')
@@ -406,11 +357,9 @@ export default class Sheet extends EventEmitter
             slot.sticker?.destroy()
             slot.ghost.material.dispose()
         }
-        this.ghostPlane.dispose()
-        this.plane.dispose()
-        this.paper.material.dispose()
-        this.shadow.material.dispose()
+        this.paper.geometry.dispose()
+        this.materials.forEach((material) => material.dispose())
         this.print.dispose()
-        this.scene.remove(this.group)
+        this.front.remove(this.group)
     }
 }

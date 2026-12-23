@@ -3,7 +3,11 @@ import EventEmitter from '../Utils/EventEmitter.js'
 import Stage from './Stage.js'
 import Sheet from './Sheet.js'
 import Words from './Words.js'
+import RobotKit from './Robot/RobotKit.js'
+import Portraits from './Robot/Portraits.js'
 import Pet from './Pet/Pet.js'
+import Friends from './Pet/Friends.js'
+import Clouds from './Items/Clouds.js'
 import Mess from './Items/Mess.js'
 import Props from './Items/Props.js'
 import Particles from './Effects/Particles.js'
@@ -27,7 +31,11 @@ export default class World extends EventEmitter
             this.stage = new Stage() // First: everything else asks it where things go
             this.particles = new Particles()
             this.words = new Words()
+            this.robots = new RobotKit()
+            this.portraits = new Portraits()
             this.pet = new Pet()
+            this.friends = new Friends()
+            this.clouds = new Clouds()
             this.mess = new Mess()
             this.props = new Props()
             this.sheet = new Sheet()
@@ -48,6 +56,8 @@ export default class World extends EventEmitter
         this.stage.applyLayout(this.experience.ui.layout)
         this.sheet.layout()
         this.pet.layout()
+        this.friends.layout()
+        this.clouds.layout()
         this.mess.layout()
         this.props.layout()
         this.game.layout()
@@ -69,6 +79,8 @@ export default class World extends EventEmitter
         this.words.update(delta)
         this.mess.update(delta)
         this.pet.update(delta)
+        this.friends.update(delta)
+        this.clouds.update(delta)
         this.particles.update(delta)
     }
 
@@ -81,7 +93,11 @@ export default class World extends EventEmitter
             this.sheet.destroy()
             this.props.destroy()
             this.mess.destroy()
+            this.clouds.destroy()
+            this.friends.destroy()
             this.pet.destroy()
+            this.portraits.destroy()
+            this.robots.destroy()
             this.words.destroy()
             this.particles.destroy()
             this.stage.destroy()

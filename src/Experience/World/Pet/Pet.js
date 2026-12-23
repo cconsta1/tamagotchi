@@ -2,14 +2,11 @@ import * as THREE from 'three'
 import gsap from 'gsap'
 import Experience from '../../Experience.js'
 import EventEmitter from '../../Utils/EventEmitter.js'
-import { art, ARM_BOX, FACE_BOX, FOOT_BOX, PET_BOX } from '../../Art/Art.js'
-import { createArtPlane, createShadowMaterial, createStickerMaterial } from '../Sticker.js'
 
-const FEET = 133 // Art units from the pet's middle down to its soles
-const { lerp, clamp } = THREE.MathUtils
+const { clamp } = THREE.MathUtils
 
-// The pet: a paper puppet. Body, hat, face, arms and feet are separate stickers that
-// share one white border, so it can waddle, hop, dangle and still read as one cut-out
+// The pet: where the robot is, what it is up to and how it feels about it.
+// Robot.js does the moving parts
 export default class Pet extends EventEmitter
 {
     constructor()
@@ -19,13 +16,9 @@ export default class Pet extends EventEmitter
         this.experience = new Experience()
         this.scene = this.experience.scene
         this.stage = this.experience.world.stage
-        this.resources = this.experience.resources
         this.config = this.experience.config.pet
-        this.unit = this.experience.config.stage.artUnit
 
         // Setup
-        this.look = { body: 'none', top: 'none' }
-        this.textures = []
         this.x = 0
         this.y = 0 // Above the grass
         this.velocityX = 0
@@ -33,7 +26,6 @@ export default class Pet extends EventEmitter
         this.activity = 'hidden' // hidden, idle, walk, air, held, sleep, dead
         this.purpose = null
         this.goal = 0
-        this.phase = 0
         this.idleTimer = 2
         this.blinkTimer = 2
         this.faceTimer = 0
@@ -49,111 +41,26 @@ export default class Pet extends EventEmitter
         this.stand = { value: 1 } // 0 when it has come unstuck and lies flat
         this.watch = new THREE.Vector2()
         this.gaze = new THREE.Vector2()
-        this.arms = { left: 0, right: 0, wave: 0 }
-        this.changing = 0
-        this.destroyed = false
+        this.gesture = { name: null, timer: 0 } // A clip that plays over idling
 
-        this.setParts()
+        this.setRobot()
     }
 
-    /**
-     * Building
-     */
-    setParts()
+    // Origin at the soles: squash and lean happen on the group around the model
+    setRobot()
     {
+        this.robot = this.experience.world.robots.createRobot()
+        this.robot.group.scale.setScalar(this.config.modelScale)
         this.group = new THREE.Group()
-        this.puppet = new THREE.Group() // Origin at the soles, squash and lean happen here
-        this.puppet.scale.setScalar(1)
-        this.group.add(this.puppet)
+        this.group.add(this.robot.group)
         this.group.visible = false
         this.scene.add(this.group)
-
-        this.planes = {
-            body: createArtPlane(PET_BOX, this.unit),
-            arm: createArtPlane(ARM_BOX, this.unit),
-            foot: createArtPlane(FOOT_BOX, this.unit),
-            face: createArtPlane(FACE_BOX, this.unit)
-        }
-
-        const y = (value) => (FEET - value) * this.unit
-        const x = (value) => value * this.unit
-        this.parts = {
-            footLeft: this.createPart('foot', x(- 38), y(100), 0),
-            footRight: this.createPart('foot', x(38), y(100), 0),
-            armLeft: this.createPart('arm', x(- 80), y(16), 0.02),
-            armRight: this.createPart('arm', x(80), y(16), 0.02, true),
-            body: this.createPart('body', 0, y(0), 0.1),
-            top: this.createPart('body', 0, y(0), 0.12)
-        }
-
-        this.face = new THREE.Mesh(this.planes.face, createStickerMaterial(null))
-        this.face.position.set(0, y(0), 0.14)
-        this.puppet.add(this.face)
-        this.materials = [this.face.material]
-        for(const name in this.parts)
-        {
-            this.materials.push(this.parts[name].material)
-        }
+        this.robot.play('Idle')
     }
 
-    // Every part has its drawing, a white border behind the whole pet, and a shadow
-    createPart(kind, x, y, z, flipped = false)
+    setLook(body, top)
     {
-        const pivot = new THREE.Group()
-        pivot.position.set(x, y, 0)
-        pivot.scale.x = flipped ? - 1 : 1
-
-        const material = createStickerMaterial(null)
-        const halo = createStickerMaterial(null)
-        const shade = createShadowMaterial(null)
-        const drawing = new THREE.Mesh(this.planes[kind], material)
-        const border = new THREE.Mesh(this.planes[kind], halo)
-        const shadow = new THREE.Mesh(this.planes[kind], shade)
-        drawing.position.z = z
-        border.position.z = - 0.1
-        shadow.position.z = - 0.2
-        pivot.add(drawing, border, shadow)
-        this.puppet.add(pivot)
-        return { pivot, material, halo, shade }
-    }
-
-    // Draw a new look, then swap every part at once so nothing pops in half-dressed
-    async setLook(body, top)
-    {
-        const change = ++this.changing
-        const pieces = await Promise.all([
-            this.resources.draw(art.body(body), 1024, true),
-            this.resources.draw(art.top(top), 1024, true),
-            this.resources.draw(art.arm(body), 256, true),
-            this.resources.draw(art.foot(body), 256, true)
-        ])
-
-        // Torn down or changed again while drawing
-        if(this.destroyed || change !== this.changing)
-        {
-            pieces.forEach((piece) => this.resources.disposeItem(piece))
-            return
-        }
-
-        this.textures.forEach((piece) => this.resources.disposeItem(piece))
-        this.textures = pieces
-        this.look.body = body
-        this.look.top = top
-
-        const [bodyPiece, topPiece, armPiece, footPiece] = pieces
-        this.dress(this.parts.body, bodyPiece)
-        this.dress(this.parts.top, topPiece)
-        this.dress(this.parts.armLeft, armPiece)
-        this.dress(this.parts.armRight, armPiece)
-        this.dress(this.parts.footLeft, footPiece)
-        this.dress(this.parts.footRight, footPiece)
-    }
-
-    dress(part, piece)
-    {
-        part.material.uniforms.uMap.value = piece.map
-        part.halo.uniforms.uMap.value = piece.halo
-        part.shade.uniforms.uMap.value = piece.halo
+        this.robot.setLook(body, top)
     }
 
     /**
@@ -167,17 +74,17 @@ export default class Pet extends EventEmitter
     // Middle of the body, in the world
     get middleY()
     {
-        return this.group.position.y + FEET * this.unit * this.size
+        return this.group.position.y + this.config.height * (this.activity === 'dead' ? 0.2 : 0.5) * this.size
     }
 
     get headY()
     {
-        return this.group.position.y + 235 * this.unit * this.size
+        return this.group.position.y + this.config.height * this.size
     }
 
     get radius()
     {
-        return 100 * this.unit * this.size
+        return this.config.radius * this.size
     }
 
     isNear(x, y, reach = this.config.reach)
@@ -194,9 +101,14 @@ export default class Pet extends EventEmitter
         {
             return null
         }
-        const width = 118 * this.unit * this.size
-        const height = 150 * this.unit * this.size
-        return Math.abs(x - this.x) < width && Math.abs(y - this.middleY - 10 * this.unit) < height ? this : null
+
+        // On its back it is wide and low
+        const { height } = this.config
+        const lying = this.activity === 'dead'
+        const width = (lying ? height * 0.65 : height * 0.42) * this.size
+        const top = (lying ? height * 0.4 : height * 1.12) * this.size
+        const above = y - this.group.position.y
+        return Math.abs(x - this.x) < width && above > - 0.25 && above < Math.max(top, 0.9) ? this : null
     }
 
     drag(item, x, y, isTouch, delta)
@@ -214,8 +126,9 @@ export default class Pet extends EventEmitter
             this.trigger('lift')
         }
 
+        // Carried by the head
         const blend = 1 - Math.exp(- delta * 16)
-        const targetY = y - 190 * this.unit * this.size - this.stage.groundAt(this.x)
+        const targetY = y - this.config.height * 0.8 * this.size - this.stage.groundAt(this.x)
         const moveX = (clamp(x, this.stage.play.left + 0.8, this.stage.play.right - 0.8) - this.x) * blend
         this.velocityX += (moveX / Math.max(delta, 0.001) - this.velocityX) * 0.25
         this.x += moveX
@@ -296,13 +209,13 @@ export default class Pet extends EventEmitter
     squish(amount = 1)
     {
         gsap.killTweensOf(this.squash)
-        gsap.fromTo(this.squash, { value: amount * 0.3 }, { value: 0, duration: 0.8, ease: 'elastic.out(1.1, 0.35)' })
+        gsap.fromTo(this.squash, { value: amount * 0.24 }, { value: 0, duration: 0.8, ease: 'elastic.out(1.1, 0.35)' })
     }
 
     blaze(duration = 0.5)
     {
         gsap.killTweensOf(this.flash)
-        gsap.fromTo(this.flash, { value: 1 }, { value: 0, duration, ease: 'power2.in' })
+        gsap.fromTo(this.flash, { value: 0.9 }, { value: 0, duration, ease: 'power2.in' })
     }
 
     setFace(name, seconds)
@@ -316,10 +229,23 @@ export default class Pet extends EventEmitter
         this.talkTimer = seconds
     }
 
+    // Plays when it is standing around, and gives way to anything else
+    act(name, seconds)
+    {
+        this.gesture.name = name
+        this.gesture.timer = seconds
+    }
+
+    // The bigger the news, the bigger the dance
     cheer(seconds = 0.9)
     {
-        this.arms.wave = seconds
+        this.act(seconds > 1.3 ? 'Dance' : seconds > 0.75 ? 'Wave' : 'ThumbsUp', Math.max(seconds * 1.4, 1.1))
         this.setFace('joy', seconds)
+    }
+
+    nod(seconds)
+    {
+        this.act('Yes', seconds)
     }
 
     sleep()
@@ -328,6 +254,7 @@ export default class Pet extends EventEmitter
         this.purpose = null
         this.y = 0
         this.faceTimer = 0
+        this.gesture.timer = 0
         this.squish(0.6)
     }
 
@@ -340,21 +267,21 @@ export default class Pet extends EventEmitter
         }
     }
 
-    // The glue gives out: it tips over and the colour drains
+    // The glue gives out: it falls flat and the colour drains
     unstick()
     {
         this.activity = 'dead'
         this.purpose = null
         this.y = 0
         gsap.killTweensOf(this.stand)
-        gsap.to(this.stand, { value: 0, duration: 0.9, ease: 'bounce.out' })
+        gsap.to(this.stand, { value: 0, duration: 0.9, ease: 'power1.in' })
     }
 
-    // Each rub presses it back a little, amount 0 to 1
+    // Each rub presses it back up a little, amount 0 to 1
     press(amount)
     {
         gsap.killTweensOf(this.stand)
-        gsap.to(this.stand, { value: amount, duration: 0.3, ease: 'back.out(2)' })
+        gsap.to(this.stand, { value: amount, duration: 0.4, ease: 'back.out(2)' })
         this.squish(0.5)
         if(amount >= 1)
         {
@@ -382,6 +309,7 @@ export default class Pet extends EventEmitter
         this.updateMove(delta)
         this.updateFace(delta)
         this.updatePose(delta)
+        this.robot.update(delta, this.gaze.x, this.gaze.y)
     }
 
     updateMove(delta)
@@ -399,11 +327,10 @@ export default class Pet extends EventEmitter
         else if(this.activity === 'walk')
         {
             const distance = this.goal - this.x
-            const speed = this.config.walkSpeed * (this.purpose === 'wander' ? 0.8 : 1.6)
+            const speed = this.config.walkSpeed * (this.purpose === 'wander' ? 0.6 : 1.7)
             const step = Math.min(Math.abs(distance), speed * delta)
             this.velocityX = Math.sign(distance) * speed
             this.x += Math.sign(distance) * step
-            this.phase += delta * this.config.stepRate * (this.purpose === 'wander' ? 1 : 1.5)
             if(Math.abs(distance) < 0.05)
             {
                 const purpose = this.purpose
@@ -475,105 +402,80 @@ export default class Pet extends EventEmitter
         if(face !== this.currentFace)
         {
             this.currentFace = face
-            this.face.material.uniforms.uMap.value = this.resources.items[`face-${face}`].map
+            this.robot.setExpression(face)
         }
 
-        // Eyes slide toward whatever it is watching
-        const reach = this.config.look * this.unit
+        // The head turns toward whatever it is watching
+        const { look } = this.config
         const dx = this.watch.x - this.x
-        const dy = this.watch.y - this.middleY
-        const distance = Math.hypot(dx, dy) || 1
-        const pull = this.activity === 'sleep' || this.activity === 'dead' ? 0 : Math.min(1, distance / 2.5)
+        const dy = this.watch.y - this.headY + 0.7 * this.size
+        const awake = this.activity !== 'sleep' && this.activity !== 'dead' && this.activity !== 'walk'
         const blend = 1 - Math.exp(- delta * 7)
-        this.gaze.x += (dx / distance * pull * reach - this.gaze.x) * blend
-        this.gaze.y += (dy / distance * pull * reach * 0.8 - this.gaze.y) * blend
+        this.gaze.x += ((awake ? clamp(dx * 0.28, - look[0], look[0]) : 0) - this.gaze.x) * blend
+        this.gaze.y += ((awake ? clamp(- dy * 0.2, - look[1], look[1]) : 0) - this.gaze.y) * blend
+    }
+
+    // Pick the clip that fits what it is doing
+    updateClip(delta)
+    {
+        const { activity, robot, gesture } = this
+        gesture.timer = Math.max(0, gesture.timer - delta)
+        if(activity === 'dead' || this.stand.value < 0.98)
+        {
+            robot.pose('Death', 1 - this.stand.value)
+        }
+        else if(activity === 'sleep')
+        {
+            robot.play('Sitting', { fade: 0.35 })
+        }
+        else if(activity === 'held')
+        {
+            robot.play('Running', { speed: 1.5 }) // Legs going nowhere
+        }
+        else if(activity === 'air')
+        {
+            robot.play('Jump', { fade: 0.08, speed: 1.1 })
+        }
+        else if(activity === 'walk')
+        {
+            const wandering = this.purpose === 'wander'
+            robot.play(wandering ? 'Walking' : 'Running', { speed: wandering ? 1 : 1.15 })
+        }
+        else
+        {
+            robot.play(gesture.timer > 0 ? gesture.name : 'Idle')
+        }
     }
 
     updatePose(delta)
     {
-        const time = this.experience.time.elapsed * 0.001
-        const { activity, parts, puppet } = this
-        const walking = activity === 'walk'
-        const held = activity === 'held'
-        const step = Math.sin(this.phase)
+        this.updateClip(delta)
 
-        const hop = walking ? Math.abs(step) * 0.16 : 0
-        this.group.position.set(this.x, this.stage.groundAt(this.x) + 0.05 + this.y + hop, 0)
+        const { activity, group } = this
+        group.position.set(this.x, this.stage.groundAt(this.x) + this.y, 0)
 
-        // Breathe, squash, stretch in the air
-        const breath = Math.sin(time * (activity === 'sleep' ? 1.6 : 2.6)) * (activity === 'sleep' ? 0.035 : 0.014)
-        const stretch = activity === 'air' ? clamp(Math.abs(this.velocityY) * 0.012, 0, 0.12) : held ? 0.06 : 0
-        const slump = activity === 'sleep' ? 0.1 : 0
-        const flat = this.squash.value + slump - breath - stretch
+        // Squash, and stretch in the air
+        const stretch = activity === 'air' ? clamp(Math.abs(this.velocityY) * 0.012, 0, 0.12) : activity === 'held' ? 0.05 : 0
+        const flat = this.squash.value - stretch
         const size = Math.max(this.growth.value, 0.0001)
-        puppet.scale.set(size * (1 + flat * 0.8), size * Math.max(0.2, 1 - flat), 1)
+        group.scale.set(size * (1 + flat * 0.7), size * Math.max(0.3, 1 - flat), size * (1 + flat * 0.7))
 
-        const lean = walking
-            ? step * 0.1 - Math.sign(this.velocityX) * 0.05
-            : held || activity === 'air' ? clamp(- this.velocityX * 0.05, - 0.45, 0.45) : Math.sin(time * 1.3) * 0.015
-        const fallen = 1 - this.stand.value
-        const target = lean + fallen * (this.x > 0 ? 1.35 : - 1.35)
-        puppet.rotation.z = lerp(puppet.rotation.z, target, 1 - Math.exp(- delta * 14))
-        puppet.position.y = fallen * 0.75 * size
+        // Face the way it walks, and swing from the hand that holds it
+        const swinging = activity === 'held' || activity === 'air'
+        const facing = activity === 'walk' ? Math.sign(this.velocityX) * 1.05 : activity === 'dead' ? - 0.9 : this.gaze.x * 0.45
+        const lean = swinging ? clamp(- this.velocityX * 0.05, - 0.5, 0.5) : 0
+        const blend = 1 - Math.exp(- delta * 10)
+        group.rotation.y += (facing - group.rotation.y) * blend
+        group.rotation.z += (lean - group.rotation.z) * blend
 
-        // Arms: down at rest, up when carried or cheering
-        this.arms.wave = Math.max(0, this.arms.wave - delta)
-        let left = 0.55 + Math.sin(time * 2.6) * 0.05
-        let right = left
-        if(this.arms.wave > 0)
-        {
-            left = - 0.75 + Math.sin(time * 18) * 0.35
-            right = - 0.75 - Math.sin(time * 18) * 0.35
-        }
-        else if(held || activity === 'air')
-        {
-            left = - 0.9 + Math.sin(time * 22) * 0.22
-            right = - 0.9 + Math.cos(time * 22) * 0.22
-        }
-        else if(walking)
-        {
-            left = 0.25 + step * 0.45
-            right = 0.25 - step * 0.45
-        }
-        const swing = 1 - Math.exp(- delta * 18)
-        this.arms.left += (left - this.arms.left) * swing
-        this.arms.right += (right - this.arms.right) * swing
-        parts.armLeft.pivot.rotation.z = this.arms.left
-        parts.armRight.pivot.rotation.z = - this.arms.right
-
-        const kick = held ? Math.sin(time * 16) * 0.35 : walking ? step * 0.3 : 0
-        parts.footLeft.pivot.rotation.z = kick
-        parts.footRight.pivot.rotation.z = held ? - kick : kick
-
-        this.face.position.x = this.gaze.x
-        this.face.position.y = FEET * this.unit + this.gaze.y
-        parts.top.pivot.rotation.z = - lean * 0.35
-
-        const grey = fallen * 0.85
-        for(let i = 0; i < this.materials.length; i++)
-        {
-            this.materials[i].uniforms.uFlash.value = this.flash.value
-            this.materials[i].uniforms.uGrey.value = grey
-        }
+        this.robot.setFlash(this.flash.value)
+        this.robot.setFade((1 - this.stand.value) * 0.8)
     }
 
     destroy()
     {
-        this.destroyed = true
         gsap.killTweensOf([this.growth, this.squash, this.flash, this.stand])
-        this.textures.forEach((piece) => this.resources.disposeItem(piece))
-        for(const name in this.parts)
-        {
-            const { material, halo, shade } = this.parts[name]
-            material.dispose()
-            halo.dispose()
-            shade.dispose()
-        }
-        this.face.material.dispose()
-        for(const name in this.planes)
-        {
-            this.planes[name].dispose()
-        }
+        this.robot.destroy()
         this.scene.remove(this.group)
     }
 }

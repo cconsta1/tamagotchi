@@ -1,54 +1,67 @@
 import * as THREE from 'three'
 import gsap from 'gsap'
 import Experience from '../Experience.js'
-import { sceneTint } from './Sticker.js'
+import { createPile, createVinyl, shapes } from './shapes.js'
 
-// Torn paper corners, as fractions of the screen (y down)
-const SHARDS = [
-    [[- 0.05, - 0.05], [0.325, - 0.05], [0.156, 0.43], [- 0.05, 0.34]],
-    [[1.05, - 0.05], [1.05, 0.53], [0.7, 0.3], [0.63, - 0.05]],
-    [[- 0.05, 1.05], [- 0.05, 0.63], [0.262, 0.8], [0.18, 1.05]],
-    [[1.05, 1.05], [1.05, 0.7], [0.83, 0.82], [0.77, 1.05]]
+// Scenery is placed by fractions, so it fits any screen.
+// Far hills: x across the play area, y of the top, distance, radius, colour
+const HILLS = [
+    [0.02, 0.42, - 13, 8.5, 'near'], [1.0, 0.46, - 15, 9.5, 'near'],
+    [0.5, 0.36, - 24, 13, 'far'], [- 0.35, 0.34, - 27, 15, 'far'], [1.4, 0.32, - 27, 15, 'far']
 ]
-// x, y as fractions, then size, turn and which paper they are cut from
+// Stars: x and y across the play area, distance, size, colour
 const STARS = [
-    [0.075, 0.5, 0.5, 0.2, 'white'], [0.39, 0.14, 0.34, 0.2, 'shard'], [0.77, 0.15, 0.32, - 0.3, 'base'],
-    [0.93, 0.44, 0.42, - 0.2, 'base'], [0.33, 0.6, 0.26, 0.4, 'shard'], [0.68, 0.52, 0.3, - 0.1, 'shard'],
-    [0.2, 0.2, 0.24, - 0.4, 'base'], [0.56, 0.3, 0.2, 0.5, 'white']
+    [0.09, 0.44, - 1.5, 0.23, 'pink'], [0.3, 0.1, - 3, 0.24, 'yellow'], [0.66, 0.15, - 3, 0.2, 'white'],
+    [0.92, 0.5, - 1.5, 0.24, 'yellow'], [0.22, 0.27, - 4, 0.15, 'white'], [0.83, 0.37, - 4, 0.17, 'pink']
 ]
+// Trees: across the planet and back from its middle, then size
+const TREES = [[- 0.42, - 0.52, 1], [0.5, - 0.5, 0.92], [0.3, - 0.68, 0.72]]
+const FLOWERS = ['#ff7fae', '#ffffff', '#ffd90f']
 
-const paperVertex = /* glsl */`
-    varying vec2 vWorld;
+const skyVertex = /* glsl */`
+    varying vec3 vDirection;
     void main()
     {
-        vec4 world = modelMatrix * vec4(position, 1.0);
-        vWorld = world.xy;
-        gl_Position = projectionMatrix * viewMatrix * world;
+        vDirection = position;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
     }
 `
-const paperFragment = /* glsl */`
+// Dotted paper, warming toward the horizon
+const skyFragment = /* glsl */`
     uniform vec3 uColour;
-    uniform float uDots;
-    varying vec2 vWorld;
+    uniform vec3 uHorizon;
+    varying vec3 vDirection;
     void main()
     {
-        vec2 grid = mat2(0.866, 0.5, - 0.5, 0.866) * vWorld / 0.52;
+        vec2 p = vDirection.xy / max(- vDirection.z, 0.1);
+        vec2 grid = mat2(0.866, 0.5, - 0.5, 0.866) * p / 0.056;
         float spot = length(fract(grid) - 0.5);
         float edge = fwidth(spot);
-        float dots = (1.0 - smoothstep(0.17 - edge, 0.17 + edge, spot)) * uDots;
-        gl_FragColor = vec4(mix(uColour, vec3(1.0), dots), 1.0);
+        float dots = (1.0 - smoothstep(0.17 - edge, 0.17 + edge, spot)) * 0.24;
+        vec3 colour = mix(uHorizon, uColour, smoothstep(- 0.12, 0.26, p.y));
+        gl_FragColor = vec4(mix(colour, vec3(1.0), dots), 1.0);
         #include <colorspace_fragment>
     }
 `
 
-// The set: paper sky, hill, and the maths that fits them to any screen.
-// The world's origin is the middle of the play area, whatever the UI leaves free
+const position = new THREE.Vector3()
+const normal = new THREE.Vector3()
+const scale = new THREE.Vector3()
+const matrix = new THREE.Matrix4()
+const quaternion = new THREE.Quaternion()
+const spin = new THREE.Quaternion()
+const point = new THREE.Vector2()
+const UP = new THREE.Vector3(0, 1, 0)
+
+// The set: a small planet, its sky and its light, and the maths that fits them to any
+// screen. The world's origin is the middle of the play area, whatever the UI leaves free
 export default class Stage
 {
     constructor()
     {
         this.experience = new Experience()
         this.scene = this.experience.scene
+        this.front = this.experience.front
         this.camera = this.experience.camera
         this.ui = this.experience.ui
         this.time = this.experience.time
@@ -60,85 +73,187 @@ export default class Stage
         this.center = new THREE.Vector2()
         this.play = { left: - 1, right: 1, top: 1, bottom: - 1 }
         this.screen = { left: - 1, right: 1, top: 1, bottom: - 1 }
-        this.hill = { y: 0, width: 1, height: 1 }
+        this.hill = { y: 0, width: 1, height: 1, depth: this.config.hillDepth }
         this.floor = 0
         this.area = { x: 0, y: 0, width: 1, height: 1 } // Play area in pixels, right now
         this.openness = { value: 0 }
         this.sceneName = 'day'
+        this.owned = [] // Geometries and materials to dispose
+        this.props = new THREE.Group()
+        this.scene.add(this.props)
 
-        this.setPaper()
-        this.setHill()
+        this.setSky()
+        this.setLights()
+        this.setHills()
+        this.setStars()
+        this.setPlants()
         this.applyLayout(this.ui.layout)
+        this.setScene('day', 0)
     }
 
     /**
      * Building
      */
-    createPaper(colour, dots)
+    own(thing)
     {
-        return new THREE.ShaderMaterial({
-            vertexShader: paperVertex,
-            fragmentShader: paperFragment,
-            uniforms: { uColour: { value: new THREE.Color(colour) }, uDots: { value: dots } }
-        })
+        this.owned.push(thing)
+        return thing
     }
 
-    setPaper()
+    add(geometry, material, parent = this.props)
     {
-        const day = this.palette.scenes.day
-        this.papers = {
-            base: this.createPaper(day.base, 0.26),
-            shard: this.createPaper(day.shard, 0.26),
-            white: this.createPaper('#ffffff', 0)
+        const mesh = new THREE.Mesh(geometry, material)
+        parent.add(mesh)
+        return mesh
+    }
+
+    setSky()
+    {
+        this.sky = this.own(new THREE.ShaderMaterial({
+            vertexShader: skyVertex,
+            fragmentShader: skyFragment,
+            side: THREE.BackSide,
+            depthWrite: false,
+            uniforms: { uColour: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() } }
+        }))
+        const dome = this.add(this.own(new THREE.SphereGeometry(70, 48, 32)), this.sky)
+        dome.renderOrder = - 1
+    }
+
+    setLights()
+    {
+        const { shadowSize } = this.config
+        this.sun = new THREE.DirectionalLight()
+        this.sun.position.set(- 5, 10, 7)
+        this.sun.castShadow = true
+        this.sun.shadow.mapSize.set(shadowSize, shadowSize)
+        this.sun.shadow.radius = 4
+        this.sun.shadow.normalBias = 0.04
+        this.ambient = new THREE.HemisphereLight()
+        this.props.add(this.sun, this.sun.target, this.ambient)
+
+        // The sheet and the hand have their own lamp, so the view can move without them
+        this.lamp = new THREE.DirectionalLight()
+        this.lamp.position.set(- 3, 5, 9)
+        this.lampFill = new THREE.HemisphereLight('#ffffff', '#cfe0ff')
+        this.front.add(this.lamp, this.lampFill)
+    }
+
+    setHills()
+    {
+        this.hillMaterials = {
+            near: this.own(new THREE.MeshStandardMaterial({ roughness: 0.95 })),
+            far: this.own(new THREE.MeshStandardMaterial({ roughness: 0.95 }))
         }
-
-        this.sky = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.papers.base)
-        this.sky.position.z = - 30
-        this.scene.add(this.sky)
-
-        // One geometry in fraction space, stretched over the screen
-        const shapes = SHARDS.map((points) => new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x - 0.5, 0.5 - y))))
-        this.shards = new THREE.Mesh(new THREE.ShapeGeometry(shapes), this.papers.shard)
-        this.shards.position.z = - 29
-        this.scene.add(this.shards)
-
-        const points = []
-        for(let i = 0; i < 10; i++)
+        const ball = this.own(new THREE.SphereGeometry(1, 72, 48))
+        this.hills = HILLS.map(([x, y, z, radius, colour]) =>
         {
-            const radius = i % 2 ? 0.44 : 1
-            const angle = Math.PI / 2 + i * Math.PI / 5
-            points.push(new THREE.Vector2(Math.cos(angle) * radius, Math.sin(angle) * radius))
+            const mesh = this.add(ball, this.hillMaterials[colour])
+            mesh.scale.setScalar(radius)
+            return { mesh, x, y, z, radius }
+        })
+
+        // The planet: a ball stretched to the shape groundAt() describes
+        this.grass = this.own(new THREE.MeshStandardMaterial({ roughness: 0.85 }))
+        this.planet = this.add(ball, this.grass)
+        this.planet.receiveShadow = true
+    }
+
+    setStars()
+    {
+        const { swatch } = this.palette
+        const geometry = this.own(shapes.star())
+        const materials = {}
+        for(const name of ['yellow', 'pink', 'white'])
+        {
+            materials[name] = this.own(createVinyl(swatch[name]))
         }
-        this.starGeometry = new THREE.ShapeGeometry(new THREE.Shape(points))
-        this.stars = STARS.map(([x, y, size, turn, paper]) =>
+        this.stars = STARS.map(([x, y, z, size, colour], index) =>
         {
-            const mesh = new THREE.Mesh(this.starGeometry, this.papers[paper])
+            const mesh = this.add(geometry, materials[colour])
             mesh.scale.setScalar(size)
-            mesh.position.z = - 28
-            this.scene.add(mesh)
-            return { mesh, x, y, turn }
+            return { mesh, x, y, z, turn: index * 0.7 }
         })
     }
 
-    // Four stacked ellipses: shadow, white border, ink, grass
-    setHill()
+    // Trees, flowers and grass. Everything repeated is one instanced draw
+    setPlants()
     {
-        const { swatch, scenes, shadow } = this.palette
-        this.hillGeometry = new THREE.CircleGeometry(1, 96)
-        this.hillPaper = this.createPaper(scenes.day.grass, 0)
-        const layer = (material, grow, z) =>
+        const { swatch } = this.palette
+        const trunk = this.own(new THREE.CylinderGeometry(0.13, 0.19, 0.9, 16).translate(0, 0.38, 0))
+        const crown = this.own(createPile([[0, 1.25, 0, 0.62], [0.36, 1.66, 0.05, 0.42], [- 0.38, 1.54, 0.08, 0.38]]))
+        const fruit = this.own(createPile([[0.2, 1.3, 0.6, 0.085], [- 0.3, 1.12, 0.52, 0.085], [0.44, 1.74, 0.42, 0.075]], 16))
+        const bark = this.own(createVinyl('#b9713f'))
+        const red = this.own(createVinyl(swatch.red))
+        this.leaves = this.own(createVinyl('#2fae5b'))
+        this.trees = TREES.map(([u, v, size]) =>
         {
-            const mesh = new THREE.Mesh(this.hillGeometry, material)
-            mesh.position.z = z
-            this.scene.add(mesh)
-            return { mesh, grow }
+            const group = new THREE.Group()
+            for(const [geometry, material] of [[trunk, bark], [crown, this.leaves], [fruit, red]])
+            {
+                const mesh = this.add(geometry, material, group)
+                mesh.castShadow = mesh.receiveShadow = true
+            }
+            group.scale.setScalar(size)
+            this.props.add(group)
+            return { group, u, v }
+        })
+
+        // Scattered by a formula, so the meadow is the same every time
+        const spots = []
+        for(let i = 0; i < 90; i++)
+        {
+            const u = Math.sin(i * 12.9) * 0.9
+            const v = Math.cos(i * 7.3) * 0.62
+            if(Math.hypot(u, v) < 0.92 && Math.hypot(u, v * 1.4) > 0.16)
+            {
+                spots.push({ u, v, turn: i * 1.3 })
+            }
         }
-        this.hillLayers = [
-            layer(new THREE.MeshBasicMaterial({ color: shadow.colour, transparent: true, opacity: shadow.opacity }), 0.2, - 20.3),
-            layer(new THREE.MeshBasicMaterial({ color: swatch.white }), 0.18, - 20.2),
-            layer(new THREE.MeshBasicMaterial({ color: swatch.ink }), 0.08, - 20.1),
-            layer(this.hillPaper, 0, - 20)
-        ]
+        const instance = (geometry, material, list) =>
+        {
+            const mesh = new THREE.InstancedMesh(this.own(geometry), this.own(material), list.length)
+            mesh.frustumCulled = false
+            mesh.receiveShadow = true
+            this.props.add(mesh)
+            this.plants.push({ mesh, list })
+            return mesh
+        }
+        this.plants = []
+        const blades = [- 1, 0, 1].map((k) => [k * 0.07, 0.1, 0, k])
+        const tuft = new THREE.BufferGeometry()
+        const cone = new THREE.ConeGeometry(0.045, 0.28, 6)
+        this.mergeInto(tuft, blades.map(([x, y, z, k]) => cone.clone().rotateZ(- k * 0.35).translate(x, y, z)))
+        cone.dispose()
+        this.blades = new THREE.MeshStandardMaterial({ roughness: 0.8 })
+        instance(tuft, this.blades, spots.filter((_, index) => index % 3))
+
+        const flowers = spots.filter((_, index) => index % 3 === 0)
+        const petals = []
+        for(let i = 0; i < 5; i++)
+        {
+            const angle = i / 5 * Math.PI * 2
+            petals.push([Math.cos(angle) * 0.1, 0.17, Math.sin(angle) * 0.1, 0.075])
+        }
+        const petalMesh = instance(createPile(petals, 12), createVinyl('#ffffff'), flowers)
+        flowers.forEach((_, index) => petalMesh.setColorAt(index, new THREE.Color(FLOWERS[index % 3])))
+        instance(createPile([[0, 0.2, 0, 0.065]], 12), createVinyl('#ffb400'), flowers)
+    }
+
+    mergeInto(target, parts)
+    {
+        const positions = []
+        const normals = []
+        for(const part of parts)
+        {
+            const flat = part.toNonIndexed()
+            positions.push(...flat.attributes.position.array)
+            normals.push(...flat.attributes.normal.array)
+            flat.dispose()
+            part.dispose()
+        }
+        target.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+        target.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3))
     }
 
     /**
@@ -149,6 +264,7 @@ export default class Stage
     {
         this.layout = layout
         const { width, height, side } = layout
+        const { lerp } = THREE.MathUtils
 
         // In a storm the sheet slides away and the view pulls back to fill the space
         const { play } = this
@@ -156,9 +272,9 @@ export default class Stage
         const area = this.area
         for(const key in area)
         {
-            area[key] = THREE.MathUtils.lerp(layout.play[key], layout.open[key], open)
+            area[key] = lerp(layout.play[key], layout.open[key], open)
         }
-        const minHeight = THREE.MathUtils.lerp(this.config.minHeight, this.config.stormHeight, open)
+        const minHeight = lerp(this.config.minHeight, this.config.stormHeight, open)
         this.unit = Math.max(this.config.minWidth / area.width, minHeight / area.height)
         this.center.set(area.x + area.width / 2, area.y + area.height / 2)
 
@@ -169,31 +285,66 @@ export default class Stage
 
         // Taller screens lift the hill a little rather than leaving it all to the sky
         const spare = play.top - play.bottom - this.config.minHeight
-        this.hill.y = this.play.bottom - (- this.config.minHeight / 2 - this.config.groundY) + spare * THREE.MathUtils.lerp(0.25, 0.42, open)
-        this.hill.width = Math.min(this.config.hillWidth, this.play.right * 1.22)
+        this.hill.y = play.bottom - (- this.config.minHeight / 2 - this.config.groundY) + spare * lerp(0.25, 0.42, open)
+        this.hill.width = Math.min(this.config.hillWidth, play.right * 1.22)
         this.hill.height = this.config.hillHeight + spare * 0.2
-        for(let i = 0; i < this.hillLayers.length; i++)
-        {
-            const { mesh, grow } = this.hillLayers[i]
-            mesh.scale.set(this.hill.width + grow, this.hill.height + grow, 1)
-            mesh.position.x = i === 0 ? 0.05 : 0
-            mesh.position.y = this.hill.y - this.hill.height - (i === 0 ? 0.1 : 0)
-        }
+        this.planet.scale.set(this.hill.width, this.hill.height, this.hill.depth)
+        this.planet.position.set(0, this.hill.y - this.hill.height, 0)
 
-        const screenWidth = this.screen.right - this.screen.left
-        const screenHeight = this.screen.top - this.screen.bottom
-        const middleX = (this.screen.left + this.screen.right) / 2
-        const middleY = (this.screen.top + this.screen.bottom) / 2
-        this.middle = { x: middleX, y: middleY }
-        this.sky.scale.set(screenWidth * 1.1, screenHeight * 1.1, 1)
-        this.sky.position.set(middleX, middleY, - 30)
-        this.shards.scale.set(screenWidth, screenHeight, 1)
-        this.shards.position.set(middleX, middleY, - 29)
-        for(const star of this.stars)
+        this.placeScenery()
+
+        // Only the part of the planet you can see needs shadows
+        const { camera } = this.sun.shadow
+        const reach = Math.max(play.right, 3) + 2
+        camera.left = - reach
+        camera.right = reach
+        camera.top = 7
+        camera.bottom = - 6
+        camera.far = 30
+        camera.updateProjectionMatrix()
+        this.sun.target.position.set(0, this.hill.y + 1, 0)
+        this.sun.position.set(- 5, this.hill.y + 11, 7)
+    }
+
+    placeScenery()
+    {
+        const { left, right, top, bottom } = this.play
+        for(const { mesh, x, y, z, radius } of this.hills)
         {
-            star.mesh.position.x = this.play.left + (this.play.right - this.play.left) * star.x
-            star.mesh.position.y = this.play.top - (this.play.top - this.play.bottom) * star.y
+            this.camera.reach(left + (right - left) * x, top - (top - bottom) * y, z, point, this.camera.rest)
+            mesh.position.set(point.x, point.y - radius, z)
         }
+        for(const { mesh, x, y, z } of this.stars)
+        {
+            this.camera.reach(left + (right - left) * x, top - (top - bottom) * y, z, point, this.camera.rest)
+            mesh.position.set(point.x, point.y, z)
+        }
+        for(const { group, u, v } of this.trees)
+        {
+            this.standOn(u * this.hill.width, v * this.hill.depth, group.position, group.quaternion)
+        }
+        for(const { mesh, list } of this.plants)
+        {
+            for(let i = 0; i < list.length; i++)
+            {
+                const { u, v, turn } = list[i]
+                this.standOn(u * this.hill.width, v * this.hill.depth, position, quaternion)
+                quaternion.multiply(spin.setFromAxisAngle(UP, turn))
+                mesh.setMatrixAt(i, matrix.compose(position, quaternion, scale.setScalar(1)))
+            }
+            mesh.instanceMatrix.needsUpdate = true
+        }
+    }
+
+    // A spot on the planet's skin, upright from the ground
+    standOn(x, z, target, rotation)
+    {
+        const { width, height, depth, y } = this.hill
+        const rise = Math.sqrt(Math.max(0, 1 - (x / width) ** 2 - (z / depth) ** 2))
+        target.set(x, y - height + height * rise, z)
+        normal.set(x / width ** 2, rise / height, z / depth ** 2).normalize()
+        rotation?.setFromUnitVectors(UP, normal)
+        return target
     }
 
     setRect(target, x, y, width, height)
@@ -237,11 +388,24 @@ export default class Stage
     setScene(name, duration = this.config.sceneFade)
     {
         this.sceneName = name
-        const { base, shard, tint, grass } = this.palette.scenes[name]
-        this.fade(this.papers.base.uniforms.uColour.value, base, duration)
-        this.fade(this.papers.shard.uniforms.uColour.value, shard, duration)
-        this.fade(this.hillPaper.uniforms.uColour.value, grass, duration)
-        this.fade(sceneTint.value, tint, duration)
+        const { sky, horizon, near, far, grass, blades, leaves, sun, ambient, lamp, reflections } = this.palette.scenes[name]
+        this.fade(this.sky.uniforms.uColour.value, sky, duration)
+        this.fade(this.sky.uniforms.uHorizon.value, horizon, duration)
+        this.fade(this.hillMaterials.near.color, near, duration)
+        this.fade(this.hillMaterials.far.color, far, duration)
+        this.fade(this.grass.color, grass, duration)
+        this.fade(this.blades.color, blades, duration)
+        this.fade(this.leaves.color, leaves, duration)
+        this.fade(this.sun.color, sun[0], duration)
+        this.fade(this.ambient.color, ambient[0], duration)
+        this.fade(this.ambient.groundColor, ambient[1], duration)
+        this.fade(this.lamp.color, lamp[0], duration)
+        this.dim(this.sun, 'intensity', sun[1], duration)
+        this.dim(this.ambient, 'intensity', ambient[2], duration)
+        this.dim(this.lamp, 'intensity', lamp[1], duration)
+        this.dim(this.lampFill, 'intensity', lamp[2], duration)
+        this.dim(this.scene, 'environmentIntensity', reflections, duration)
+        this.dim(this.front, 'environmentIntensity', reflections, duration)
 
         const open = name === 'storm' ? 1 : 0
         if(this.openness.value !== open)
@@ -258,45 +422,36 @@ export default class Stage
         gsap.to(colour, { r, g, b, duration, ease: 'power1.inOut' })
     }
 
+    dim(thing, key, value, duration)
+    {
+        gsap.killTweensOf(thing, key)
+        gsap.to(thing, { [key]: value, duration, ease: 'power1.inOut' })
+    }
+
     update()
     {
-        // The paper sways a touch, enough to feel hung rather than painted
         const seconds = this.time.elapsed * 0.001
-        const sway = this.camera.reducedMotion ? 0 : this.config.parallax
-        this.shards.position.x = this.middle.x + Math.sin(seconds * 0.35) * sway
-        this.shards.position.y = this.middle.y + Math.cos(seconds * 0.27) * sway * 0.6
+        const sway = this.camera.reducedMotion ? 0 : 1
         for(let i = 0; i < this.stars.length; i++)
         {
-            const star = this.stars[i]
-            star.mesh.rotation.z = star.turn + (sway ? Math.sin(seconds * 0.6 + i * 1.7) * 0.16 : 0)
+            const { mesh, turn } = this.stars[i]
+            mesh.rotation.set(0.15, Math.sin(seconds * 0.5 * sway + turn * 3) * 0.7, 0.25 + Math.sin(seconds * 0.4 * sway + turn) * 0.2)
         }
     }
 
     destroy()
     {
-        for(const name in this.papers)
+        const colours = [this.sky.uniforms.uColour.value, this.sky.uniforms.uHorizon.value, this.sun.color, this.ambient.color, this.ambient.groundColor, this.lamp.color]
+        const materials = [this.hillMaterials.near, this.hillMaterials.far, this.grass, this.blades, this.leaves]
+        gsap.killTweensOf([...colours, ...materials.map((material) => material.color), this.sun, this.ambient, this.lamp, this.lampFill, this.scene, this.front, this.openness])
+        for(const { mesh } of this.plants)
         {
-            gsap.killTweensOf(this.papers[name].uniforms.uColour.value)
-            this.papers[name].dispose()
+            mesh.dispose()
         }
-        gsap.killTweensOf(this.hillPaper.uniforms.uColour.value)
-        gsap.killTweensOf(sceneTint.value)
-        gsap.killTweensOf(this.openness)
-        sceneTint.value.set('#ffffff')
-
-        this.scene.remove(this.sky, this.shards)
-        this.sky.geometry.dispose()
-        this.shards.geometry.dispose()
-        for(const { mesh } of this.stars)
-        {
-            this.scene.remove(mesh)
-        }
-        this.starGeometry.dispose()
-        for(const { mesh } of this.hillLayers)
-        {
-            this.scene.remove(mesh)
-            mesh.material.dispose()
-        }
-        this.hillGeometry.dispose()
+        this.owned.forEach((thing) => thing.dispose())
+        this.sun.dispose()
+        this.lamp.dispose()
+        this.scene.remove(this.props)
+        this.front.remove(this.lamp, this.lampFill)
     }
 }

@@ -1,23 +1,24 @@
 import { art, FACES, FOODS } from './Art/Art.js'
 
 // Every asset the experience loads.
-// Stickers are drawn in Art.js and rasterized here. 'split' keeps the white border in its
-// own texture, for pieces that overlap others and must share one outline (the pet).
+// Stickers are drawn in Art.js, rasterized and inflated here: puff is how far they swell.
 // Audio entries are optional: a sound with a path replaces the synthesized effect of the
 // same name in Sound.js, path: null is an empty slot and the synth plays instead
-const sticker = (name, piece, size = 256, split = false) => ({ name, type: 'sticker', piece, size, split })
+const sticker = (name, piece, size = 320, options = {}) => ({ name, type: 'sticker', piece, size, ...options })
 
-const items = [...FOODS, 'soap', 'ball', 'moon', 'storm', 'cloud', 'star', 'heart', 'bubble', 'drop', 'poop']
+const items = [...FOODS, 'soap', 'ball', 'moon', 'storm', 'poop']
+const moods = ['grumpy', 'hurt', 'glad']
 
 export default [
+    // The robot
+    { name: 'robot', type: 'gltf', path: 'models/RobotExpressive/RobotExpressive.glb' },
+
     // Stickers
-    ...items.map((name) => sticker(name, art.item(name), 320)),
-    ...FACES.map((name) => sticker(`face-${name}`, art.face(name), 512, true)),
-    ...FOODS.map((name) => sticker(`thought-${name}`, art.thought(name), 384)),
-    sticker('shell', art.egg(), 768),
-    sticker('storm-grumpy', art.storm('grumpy'), 768),
-    sticker('storm-hurt', art.storm('hurt'), 768),
-    sticker('storm-glad', art.storm('glad'), 768),
+    ...items.map((name) => sticker(name, art.item(name))),
+    ...FACES.map((name) => sticker(`face-${name}`, art.face(name), 512, { puff: 0.1, screen: name !== 'happy', border: false })),
+    ...FOODS.map((name) => sticker(`thought-${name}`, art.thought(name), 384, { puff: 0.2 })),
+    ...moods.map((name) => sticker(`storm-${name}`, art.storm(name), 384, { puff: 0.02, border: false })),
+    sticker('shell', art.egg(), 768, { puff: 0.75 }),
 
     // Sounds
     { name: 'slap', type: 'audio', path: null },
