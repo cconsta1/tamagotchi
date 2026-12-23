@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import Experience from '../Experience.js'
 import EventEmitter from './EventEmitter.js'
 
-// Mouse and touch in one: normalized coordinates, raycasting, click versus drag
+// One finger or the mouse, in screen pixels: position, speed, tap versus drag
 export default class Pointer extends EventEmitter
 {
     constructor()
@@ -11,42 +11,63 @@ export default class Pointer extends EventEmitter
 
         this.experience = new Experience()
         this.canvas = this.experience.canvas
-        this.sizes = this.experience.sizes
-        this.camera = this.experience.camera
         this.time = this.experience.time
         this.config = this.experience.config.pointer
 
         // Setup
-        this.coordinates = new THREE.Vector2(9, 9) // Off screen until the first move
-        this.screen = new THREE.Vector2()
+        this.screen = new THREE.Vector2(- 999, - 999)
         this.downScreen = new THREE.Vector2()
-        this.raycaster = new THREE.Raycaster()
-        this.groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
+        this.previous = new THREE.Vector2()
+        this.velocity = new THREE.Vector2() // Pixels per second, smoothed
+        this.id = null
         this.isDown = false
+        this.isTouch = false
+        this.isInside = false
         this.hasMoved = false
         this.lastMoveTime = - Infinity
-        this.hits = []
 
         this.setEvents()
     }
 
     setEvents()
     {
-        // Capture runs before OrbitControls, so a grab can turn the controls off first
         this.onPointerDown = (event) =>
         {
-            this.setFromEvent(event)
+            // The first finger wins, others are ignored until it lifts
+            if(this.isDown || event.button > 0)
+            {
+                return
+            }
+
+            this.id = event.pointerId
+            this.isTouch = event.pointerType !== 'mouse'
             this.isDown = true
+            this.isInside = true
             this.hasMoved = false
+            this.setFromEvent(event)
             this.downScreen.copy(this.screen)
+            this.previous.copy(this.screen)
+            this.velocity.set(0, 0)
+
+            // Keep the drag even when it slides over the buttons or off the window.
+            // Synthetic events have no live pointer to capture
+            if(event.isTrusted)
+            {
+                this.canvas.setPointerCapture(event.pointerId)
+            }
             this.trigger('down')
         }
 
         this.onPointerMove = (event) =>
         {
-            this.setFromEvent(event)
-            this.lastMoveTime = this.time.elapsed
+            if(this.isDown ? event.pointerId !== this.id : event.pointerType !== 'mouse')
+            {
+                return
+            }
 
+            this.setFromEvent(event)
+            this.isInside = true
+            this.lastMoveTime = this.time.elapsed
             if(this.isDown && this.screen.distanceTo(this.downScreen) > this.config.clickMaxMove)
             {
                 this.hasMoved = true
@@ -56,40 +77,64 @@ export default class Pointer extends EventEmitter
 
         this.onPointerUp = (event) =>
         {
-            if(!this.isDown)
+            if(!this.isDown || event.pointerId !== this.id)
             {
                 return
             }
 
-            this.setFromEvent(event)
-            this.isDown = false
-            this.trigger('up')
-
-            // A press that barely moved is a click
-            if(!this.hasMoved)
+            // A cancelled touch reports 0, 0: keep the last good position
+            const cancelled = event.type === 'pointercancel'
+            if(!cancelled)
             {
-                this.trigger('click')
+                this.setFromEvent(event)
+            }
+            this.isDown = false
+            this.id = null
+            this.trigger('up', [!this.hasMoved && !cancelled])
+
+            if(this.isTouch)
+            {
+                this.isInside = false
             }
         }
 
         this.onPointerLeave = () =>
         {
-            this.coordinates.set(9, 9)
+            this.isInside = this.isDown
             this.trigger('move')
         }
 
-        this.canvas.addEventListener('pointerdown', this.onPointerDown, { capture: true })
+        // A long press must not open a menu in the middle of a peel
+        this.onContextMenu = (event) =>
+        {
+            event.preventDefault()
+        }
+
+        this.canvas.addEventListener('pointerdown', this.onPointerDown)
+        this.canvas.addEventListener('pointerleave', this.onPointerLeave)
+        this.canvas.addEventListener('contextmenu', this.onContextMenu)
         window.addEventListener('pointermove', this.onPointerMove)
         window.addEventListener('pointerup', this.onPointerUp)
         window.addEventListener('pointercancel', this.onPointerUp)
-        this.canvas.addEventListener('pointerleave', this.onPointerLeave)
     }
 
     setFromEvent(event)
     {
         this.screen.set(event.clientX, event.clientY)
-        this.coordinates.x = (event.clientX / this.sizes.width) * 2 - 1
-        this.coordinates.y = - (event.clientY / this.sizes.height) * 2 + 1
+    }
+
+    // Speed over the last few frames, so a flick counts and a pause before letting go does not
+    update(delta)
+    {
+        if(!this.isDown || delta <= 0)
+        {
+            return
+        }
+
+        const blend = 1 - Math.exp(- delta * 22)
+        this.velocity.x += ((this.screen.x - this.previous.x) / delta - this.velocity.x) * blend
+        this.velocity.y += ((this.screen.y - this.previous.y) / delta - this.velocity.y) * blend
+        this.previous.copy(this.screen)
     }
 
     // Seconds since the pointer last moved
@@ -98,41 +143,13 @@ export default class Pointer extends EventEmitter
         return (this.time.elapsed - this.lastMoveTime) * 0.001
     }
 
-    isOnScreen()
-    {
-        return Math.abs(this.coordinates.x) <= 1 && Math.abs(this.coordinates.y) <= 1
-    }
-
-    // Closest hit among objects, or null. Reuses one array, no allocation per call
-    raycast(objects)
-    {
-        if(!this.isOnScreen())
-        {
-            return null
-        }
-
-        this.raycaster.setFromCamera(this.coordinates, this.camera.instance)
-        this.hits.length = 0
-        this.raycaster.intersectObjects(objects, true, this.hits)
-
-        return this.hits.length ? this.hits[0] : null
-    }
-
-    // Where the pointer ray meets a horizontal plane, written into target
-    getGroundPoint(target, height = 0)
-    {
-        this.raycaster.setFromCamera(this.coordinates, this.camera.instance)
-        this.groundPlane.constant = - height
-
-        return this.raycaster.ray.intersectPlane(this.groundPlane, target)
-    }
-
     destroy()
     {
-        this.canvas.removeEventListener('pointerdown', this.onPointerDown, { capture: true })
+        this.canvas.removeEventListener('pointerdown', this.onPointerDown)
+        this.canvas.removeEventListener('pointerleave', this.onPointerLeave)
+        this.canvas.removeEventListener('contextmenu', this.onContextMenu)
         window.removeEventListener('pointermove', this.onPointerMove)
         window.removeEventListener('pointerup', this.onPointerUp)
         window.removeEventListener('pointercancel', this.onPointerUp)
-        this.canvas.removeEventListener('pointerleave', this.onPointerLeave)
     }
 }

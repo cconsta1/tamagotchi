@@ -2,12 +2,14 @@ import * as THREE from 'three'
 import gsap from 'gsap'
 import Experience from '../../Experience.js'
 import EventEmitter from '../../Utils/EventEmitter.js'
+import { art, ARM_BOX, FACE_BOX, FOOT_BOX, PET_BOX } from '../../Art/Art.js'
+import { createArtPlane, createShadowMaterial, createStickerMaterial } from '../Sticker.js'
 
-const ONE_SHOTS = ['Jump', 'Yes', 'No', 'Wave', 'Punch', 'ThumbsUp', 'Dance', 'Death', 'Sitting', 'Standing', 'WalkJump']
-const UP = new THREE.Vector3(0, 1, 0)
+const FEET = 133 // Art units from the pet's middle down to its soles
+const { lerp, clamp } = THREE.MathUtils
 
-// The robot: model, animations, movement, head look, expressions, reactions
-// Activities: hidden, idle, walk, emote, sit, sleep, stand, dead, controlled
+// The pet: a paper puppet. Body, hat, face, arms and feet are separate stickers that
+// share one white border, so it can waddle, hop, dangle and still read as one cut-out
 export default class Pet extends EventEmitter
 {
     constructor()
@@ -16,742 +18,562 @@ export default class Pet extends EventEmitter
 
         this.experience = new Experience()
         this.scene = this.experience.scene
+        this.stage = this.experience.world.stage
         this.resources = this.experience.resources
-        this.debug = this.experience.debug
-        this.config = this.experience.config
-        this.time = this.experience.time
-        this.environment = this.experience.world.environment
-        this.island = this.experience.world.island
-        this.particles = this.experience.world.particles
+        this.config = this.experience.config.pet
+        this.unit = this.experience.config.stage.artUnit
 
         // Setup
-        this.resource = this.resources.items.robotModel
-        this.alive = true
-        this.baseScale = this.config.stages[0].scale
+        this.look = { body: 'none', top: 'none' }
+        this.textures = []
+        this.x = 0
+        this.y = 0 // Above the grass
+        this.velocityX = 0
+        this.velocityY = 0
+        this.activity = 'hidden' // hidden, idle, walk, air, held, sleep, dead
+        this.purpose = null
+        this.goal = 0
+        this.phase = 0
+        this.idleTimer = 2
+        this.blinkTimer = 2
+        this.faceTimer = 0
+        this.forcedFace = 'happy'
+        this.currentFace = ''
+        this.sad = false
+        this.talkTimer = 0
         this.autonomous = false
+        this.locked = false
+        this.growth = { value: 0 } // Stage scale, tweened
+        this.squash = { value: 0 }
+        this.flash = { value: 0 }
+        this.stand = { value: 1 } // 0 when it has come unstuck and lies flat
+        this.watch = new THREE.Vector2()
+        this.gaze = new THREE.Vector2()
+        this.arms = { left: 0, right: 0, wave: 0 }
+        this.changing = 0
+        this.destroyed = false
 
-        // Debug
-        if(this.debug.active)
-        {
-            this.debugFolder = this.debug.ui.addFolder('Pet')
-        }
-
-        this.setModel()
-        this.setBlobShadow()
-        this.setFace()
-        this.setAnimation()
-        this.setHead()
-        this.setGrounding()
-        this.setHitboxes()
-        this.setBrain()
-    }
-
-    setModel()
-    {
-        this.model = this.resource.scene
-        this.model.scale.setScalar(this.baseScale)
-        this.model.visible = false
-        this.scene.add(this.model)
-
-        // One toon material per GLB material, coloured from the palette
-        const palette = this.config.palette.robot
-        this.materials = {}
-        this.baseColors = {}
-        this.model.traverse((child) =>
-        {
-            if(child.isMesh)
-            {
-                const name = child.material.name
-                if(!this.materials[name])
-                {
-                    this.materials[name] = this.environment.createToonMaterial({ color: palette[name] ?? child.material.color })
-                    this.baseColors[name] = this.materials[name].color.clone()
-                    child.material.dispose()
-                }
-                child.material = this.materials[name]
-                child.castShadow = true
-                child.receiveShadow = true
-            }
-        })
-
-        // Ink outline, added after the material swap so it only sees the robot's own meshes
-        this.experience.world.outline.add(this.model)
-
-        this.measureHeight()
-
-        // Powered down: 0 is alive colours, 1 is fully greyed out with the head dropped
-        this.powerDown = { value: 0 }
-        this.deadColor = new THREE.Color(this.config.palette.robotDead)
-    }
-
-    // Height at scale 1 in the rest pose, so other things (the egg) can be sized around the robot
-    // Skinned bounds read the bone matrices, which are only filled once the skeleton updates
-    measureHeight()
-    {
-        this.model.scale.setScalar(1)
-        this.model.updateMatrixWorld(true)
-        this.model.traverse((child) =>
-        {
-            if(child.isSkinnedMesh)
-            {
-                child.skeleton.update()
-                child.boundingBox = null
-            }
-        })
-        const box = new THREE.Box3().setFromObject(this.model)
-        this.height = box.max.y - box.min.y
-        this.model.scale.setScalar(this.baseScale)
-    }
-
-    // Hard-edged contact disc that follows the pet, under the real shadow
-    // The disc is computed into a DataTexture (world classes stay off the DOM), with a 1.5 texel edge for antialiasing
-    setBlobShadow()
-    {
-        const size = 64
-        const data = new Uint8Array(size * size * 4)
-        for(let y = 0; y < size; y++)
-        {
-            for(let x = 0; x < size; x++)
-            {
-                const distance = Math.hypot(x + 0.5 - size / 2, y + 0.5 - size / 2) / (size / 2)
-                const value = Math.round(THREE.MathUtils.clamp((1 - distance) * size / 3, 0, 1) * 255)
-                data.fill(value, (y * size + x) * 4, (y * size + x) * 4 + 4)
-            }
-        }
-        const alphaMap = new THREE.DataTexture(data, size, size, THREE.RGBAFormat)
-        alphaMap.minFilter = THREE.LinearFilter
-        alphaMap.magFilter = THREE.LinearFilter
-        alphaMap.needsUpdate = true
-
-        this.blobShadow = new THREE.Mesh(
-            new THREE.PlaneGeometry(1, 1),
-            new THREE.MeshBasicMaterial({
-                color: this.config.palette.blobShadow,
-                alphaMap,
-                transparent: true,
-                opacity: this.config.pet.blobShadowOpacity,
-                depthWrite: false
-            })
-        )
-        this.blobShadow.rotation.x = - Math.PI * 0.5
-        this.blobShadow.position.y = 0.015
-        this.blobShadow.visible = false
-        this.scene.add(this.blobShadow)
-    }
-
-    // The face mesh carries the Angry, Surprised and Sad morph targets
-    setFace()
-    {
-        this.face = this.model.getObjectByName('Head_4')
-        this.expression = {
-            targets: { sad: 0, angry: 0, surprised: 0 },
-            indices: {
-                sad: this.face.morphTargetDictionary.Sad,
-                angry: this.face.morphTargetDictionary.Angry,
-                surprised: this.face.morphTargetDictionary.Surprised
-            }
-        }
-    }
-
-    setAnimation()
-    {
-        this.animation = {}
-        this.animation.mixer = new THREE.AnimationMixer(this.model)
-        this.animation.current = null
-
-        // One action per clip, emotes play once and hold their last frame
-        this.animation.actions = {}
-        for(const clip of this.resource.animations)
-        {
-            const action = this.animation.mixer.clipAction(clip)
-            if(ONE_SHOTS.includes(clip.name))
-            {
-                action.setLoop(THREE.LoopOnce)
-                action.clampWhenFinished = true
-            }
-            this.animation.actions[clip.name] = action
-        }
-
-        this.animation.mixer.addEventListener('finished', (event) =>
-        {
-            if(event.action === this.animation.current)
-            {
-                this.onAnimationFinished(event.action.getClip().name)
-            }
-        })
-
-        // Debug
-        if(this.debug.active)
-        {
-            const debugObject = { clip: 'Idle' }
-            this.debugFolder
-                .add(debugObject, 'clip', Object.keys(this.animation.actions))
-                .onChange((name) =>
-                {
-                    this.fadeToAction(name)
-                })
-        }
-    }
-
-    // The skeleton has a bone named 'Head' (the mesh group with the same name became Head_1)
-    setHead()
-    {
-        let skeleton = null
-        this.model.traverse((child) =>
-        {
-            if(child.isSkinnedMesh && !skeleton)
-            {
-                skeleton = child.skeleton
-            }
-        })
-
-        this.head = {
-            bone: skeleton.getBoneByName('Head'),
-            rest: new THREE.Quaternion(),
-            yaw: 0,
-            pitch: 0,
-            weight: 0,
-            target: new THREE.Vector3(),
-            hasTarget: false
-        }
-        this.head.rest.copy(this.head.bone.quaternion)
-
-        // Reused every frame
-        this.temp = {
-            vector: new THREE.Vector3(),
-            vector2: new THREE.Vector3(),
-            quaternion: new THREE.Quaternion(),
-            quaternion2: new THREE.Quaternion(),
-            parentQuaternion: new THREE.Quaternion(),
-            axis: new THREE.Vector3()
-        }
-    }
-
-    // Walking and Running swing the feet below the clip's floor line, and the pad stands
-    // above the grass: the robot is lifted each frame just enough that no sole sinks in.
-    // The feet are rigid meshes with 64 vertices each, cheap to scan
-    setGrounding()
-    {
-        this.feet = []
-        for(const name of ['FootL_1', 'FootR_1'])
-        {
-            const foot = this.model.getObjectByName(name)
-            if(foot)
-            {
-                this.feet.push(foot)
-            }
-        }
-        this.floor = 0
-    }
-
-    updateGrounding(delta)
-    {
-        // Step up onto the pad smoothly instead of popping
-        const target = this.island.getFloorHeight(this.model.position.x, this.model.position.z)
-        this.floor += (target - this.floor) * (1 - Math.exp(- delta * this.config.pet.floorSharpness))
-
-        const vector = this.temp.vector
-        let lowest = Infinity
-        for(const foot of this.feet)
-        {
-            const position = foot.geometry.attributes.position
-            for(let i = 0; i < position.count; i++)
-            {
-                vector.fromBufferAttribute(position, i).applyMatrix4(foot.matrixWorld)
-                lowest = Math.min(lowest, vector.y)
-            }
-        }
-        if(lowest === Infinity)
-        {
-            return
-        }
-
-        // Relative to the model's origin, so last frame's lift is not counted twice
-        const sole = lowest - this.model.position.y
-        this.model.position.y = this.floor + Math.max(0, - sole)
-    }
-
-    // Invisible shapes for clicks: a sphere that follows the head bone, a cylinder for the body
-    // Sizes are in model units (the robot is 4.4 units tall at scale 1)
-    setHitboxes()
-    {
-        const material = new THREE.MeshBasicMaterial({ visible: false })
-
-        this.hitboxes = {}
-        this.hitboxes.head = new THREE.Mesh(new THREE.SphereGeometry(1.45, 12, 8), material)
-        this.hitboxes.body = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 2.7, 10), material)
-        this.hitboxes.body.position.y = 1.35
-        this.hitboxes.head.userData.part = 'head'
-        this.hitboxes.body.userData.part = 'body'
-        this.model.add(this.hitboxes.head, this.hitboxes.body)
-        this.hitboxList = [this.hitboxes.head, this.hitboxes.body]
-
-        // Point above the head for the speech bubble and hearts
-        this.headAnchor = new THREE.Object3D()
-        this.model.add(this.headAnchor)
-    }
-
-    setBrain()
-    {
-        this.brain = {
-            activity: 'hidden',
-            idleTimer: 0,
-            target: new THREE.Vector3(),
-            purpose: null,
-            faceTarget: new THREE.Vector3(),
-            hasFaceTarget: false,
-            dustTimer: 0
-        }
-        this.hover = { value: 0 }
+        this.setParts()
     }
 
     /**
-     * Animation
+     * Building
      */
-    fadeToAction(name, duration = this.config.pet.crossFade)
+    setParts()
     {
-        const next = this.animation.actions[name]
-        const previous = this.animation.current
+        this.group = new THREE.Group()
+        this.puppet = new THREE.Group() // Origin at the soles, squash and lean happen here
+        this.puppet.scale.setScalar(1)
+        this.group.add(this.puppet)
+        this.group.visible = false
+        this.scene.add(this.group)
 
-        // Loops already playing keep going
-        if(previous === next && !ONE_SHOTS.includes(name))
+        this.planes = {
+            body: createArtPlane(PET_BOX, this.unit),
+            arm: createArtPlane(ARM_BOX, this.unit),
+            foot: createArtPlane(FOOT_BOX, this.unit),
+            face: createArtPlane(FACE_BOX, this.unit)
+        }
+
+        const y = (value) => (FEET - value) * this.unit
+        const x = (value) => value * this.unit
+        this.parts = {
+            footLeft: this.createPart('foot', x(- 38), y(100), 0),
+            footRight: this.createPart('foot', x(38), y(100), 0),
+            armLeft: this.createPart('arm', x(- 80), y(16), 0.02),
+            armRight: this.createPart('arm', x(80), y(16), 0.02, true),
+            body: this.createPart('body', 0, y(0), 0.1),
+            top: this.createPart('body', 0, y(0), 0.12)
+        }
+
+        this.face = new THREE.Mesh(this.planes.face, createStickerMaterial(null))
+        this.face.position.set(0, y(0), 0.14)
+        this.puppet.add(this.face)
+        this.materials = [this.face.material]
+        for(const name in this.parts)
         {
+            this.materials.push(this.parts[name].material)
+        }
+    }
+
+    // Every part has its drawing, a white border behind the whole pet, and a shadow
+    createPart(kind, x, y, z, flipped = false)
+    {
+        const pivot = new THREE.Group()
+        pivot.position.set(x, y, 0)
+        pivot.scale.x = flipped ? - 1 : 1
+
+        const material = createStickerMaterial(null)
+        const halo = createStickerMaterial(null)
+        const shade = createShadowMaterial(null)
+        const drawing = new THREE.Mesh(this.planes[kind], material)
+        const border = new THREE.Mesh(this.planes[kind], halo)
+        const shadow = new THREE.Mesh(this.planes[kind], shade)
+        drawing.position.z = z
+        border.position.z = - 0.1
+        shadow.position.z = - 0.2
+        pivot.add(drawing, border, shadow)
+        this.puppet.add(pivot)
+        return { pivot, material, halo, shade }
+    }
+
+    // Draw a new look, then swap every part at once so nothing pops in half-dressed
+    async setLook(body, top)
+    {
+        const change = ++this.changing
+        const pieces = await Promise.all([
+            this.resources.draw(art.body(body), 1024, true),
+            this.resources.draw(art.top(top), 1024, true),
+            this.resources.draw(art.arm(body), 256, true),
+            this.resources.draw(art.foot(body), 256, true)
+        ])
+
+        // Torn down or changed again while drawing
+        if(this.destroyed || change !== this.changing)
+        {
+            pieces.forEach((piece) => this.resources.disposeItem(piece))
             return
         }
 
-        if(previous && previous !== next)
-        {
-            previous.fadeOut(duration)
-        }
+        this.textures.forEach((piece) => this.resources.disposeItem(piece))
+        this.textures = pieces
+        this.look.body = body
+        this.look.top = top
 
-        next
-            .reset()
-            .setEffectiveTimeScale(1)
-            .setEffectiveWeight(1)
-            .fadeIn(duration)
-            .play()
-
-        this.animation.current = next
+        const [bodyPiece, topPiece, armPiece, footPiece] = pieces
+        this.dress(this.parts.body, bodyPiece)
+        this.dress(this.parts.top, topPiece)
+        this.dress(this.parts.armLeft, armPiece)
+        this.dress(this.parts.armRight, armPiece)
+        this.dress(this.parts.footLeft, footPiece)
+        this.dress(this.parts.footRight, footPiece)
     }
 
-    onAnimationFinished(name)
+    dress(part, piece)
     {
-        const activity = this.brain.activity
-
-        if(activity === 'emote')
-        {
-            this.setIdle()
-            this.trigger('emoteDone', [name])
-        }
-        else if(activity === 'sit')
-        {
-            this.brain.activity = 'sleep'
-            this.trigger('asleep')
-        }
-        else if(activity === 'stand')
-        {
-            this.setIdle()
-        }
+        part.material.uniforms.uMap.value = piece.map
+        part.halo.uniforms.uMap.value = piece.halo
+        part.shade.uniforms.uMap.value = piece.halo
     }
 
     /**
-     * Life
+     * Where it is
      */
-    // Appear and stand still
-    spawn()
+    get size()
     {
-        this.alive = true
-        gsap.killTweensOf(this.powerDown)
-        this.powerDown.value = 0
-        this.applyPowerDown()
-        this.model.visible = true
-        this.blobShadow.visible = true
-        this.setIdle()
+        return this.growth.value
     }
 
-    hide()
+    // Middle of the body, in the world
+    get middleY()
     {
-        this.model.visible = false
-        this.blobShadow.visible = false
-        this.brain.activity = 'hidden'
-        this.model.position.set(0, 0, 0)
-        this.model.rotation.set(0, 0, 0)
-        this.floor = 0
+        return this.group.position.y + FEET * this.unit * this.size
     }
 
-    // The authored Death clip pulls the head and limbs off the body,
-    // so slump into a seat instead, then grey out and drop the head
-    die()
+    get headY()
     {
-        this.alive = false
-        this.brain.activity = 'dead'
-        this.brain.hasFaceTarget = false
-        if(this.animation.current !== this.animation.actions.Sitting)
-        {
-            this.fadeToAction('Sitting', this.config.pet.emoteFade)
-        }
-
-        gsap.to(this.powerDown, {
-            value: 1,
-            duration: this.config.pet.deadFade,
-            ease: 'power2.inOut',
-            overwrite: true,
-            onUpdate: () =>
-            {
-                this.applyPowerDown()
-            }
-        })
-        this.particles.emit('dust', this.model.position, 8)
+        return this.group.position.y + 235 * this.unit * this.size
     }
 
-    // Blend every robot material from its palette colour toward the dead grey
-    applyPowerDown()
+    get radius()
     {
-        const amount = this.powerDown.value * this.config.pet.deadTint
-        for(const name in this.materials)
-        {
-            this.materials[name].color.lerpColors(this.baseColors[name], this.deadColor, amount)
-        }
+        return 100 * this.unit * this.size
     }
 
-    // Size for a life stage, with a bouncy overshoot when growing
-    setStageScale(scale, animate = false, ease = 'elastic.out(1, 0.45)')
+    isNear(x, y, reach = this.config.reach)
     {
-        gsap.killTweensOf(this, 'baseScale')
-
-        if(animate)
-        {
-            gsap.to(this, { baseScale: scale, duration: ease.startsWith('back') ? 0.7 : 1.2, ease })
-        }
-        else
-        {
-            this.baseScale = scale
-        }
+        return this.activity !== 'hidden' && Math.hypot(x - this.x, y - this.middleY) < reach * Math.max(this.size, 0.85)
     }
 
     /**
-     * Behaviour
+     * Hand
      */
-    setIdle()
+    pick(x, y)
     {
-        const range = this.config.pet.idleTime
-        this.brain.activity = 'idle'
-        this.brain.purpose = null
-        this.brain.hasFaceTarget = false
-        this.brain.idleTimer = range[0] + Math.random() * (range[1] - range[0])
-        this.fadeToAction('Idle')
+        if(this.activity === 'hidden' || this.locked)
+        {
+            return null
+        }
+        const width = 118 * this.unit * this.size
+        const height = 150 * this.unit * this.size
+        return Math.abs(x - this.x) < width && Math.abs(y - this.middleY - 10 * this.unit) < height ? this : null
     }
 
-    // Walk somewhere; 'arrive' fires with the purpose when there
-    goTo(position, purpose = null)
+    drag(item, x, y, isTouch, delta)
     {
-        if(!this.alive || this.brain.activity === 'hidden')
+        if(this.activity === 'sleep' || this.activity === 'dead')
         {
+            this.trigger('rub', [Math.hypot(x - this.watch.x, y - this.watch.y)])
             return
         }
 
-        this.brain.target.set(position.x, 0, position.z)
-        this.clampToIsland(this.brain.target)
-        this.brain.purpose = purpose
-        this.brain.activity = 'walk'
-        this.fadeToAction('Walking')
+        if(this.activity !== 'held')
+        {
+            this.activity = 'held'
+            this.purpose = null
+            this.trigger('lift')
+        }
+
+        const blend = 1 - Math.exp(- delta * 16)
+        const targetY = y - 190 * this.unit * this.size - this.stage.groundAt(this.x)
+        const moveX = (clamp(x, this.stage.play.left + 0.8, this.stage.play.right - 0.8) - this.x) * blend
+        this.velocityX += (moveX / Math.max(delta, 0.001) - this.velocityX) * 0.25
+        this.x += moveX
+        this.y += (Math.max(0, targetY) - this.y) * blend
     }
 
-    // Play a one-shot, optionally turning to face a point
-    playEmote(name, facePoint = null)
+    release(item, x, y, velocityX, velocityY)
     {
-        if(!this.alive)
+        if(this.activity === 'held')
+        {
+            this.activity = 'air'
+            this.velocityX = clamp(velocityX * 0.5, - 7, 7)
+            this.velocityY = clamp(velocityY * 0.5, - 6, 9)
+            this.trigger('letGo')
+        }
+    }
+
+    tap(item, x, y)
+    {
+        this.trigger('poke', [x, y])
+    }
+
+    /**
+     * Doing things
+     */
+    show(scale)
+    {
+        this.group.visible = true
+        this.activity = 'idle'
+        this.x = 0
+        this.y = 0
+        gsap.killTweensOf(this.growth)
+        gsap.fromTo(this.growth, { value: 0.001 }, { value: scale, duration: 0.7, ease: 'back.out(2.2)' })
+    }
+
+    setSize(scale)
+    {
+        gsap.killTweensOf(this.growth)
+        gsap.to(this.growth, { value: scale, duration: 0.8, ease: 'elastic.out(1, 0.5)' })
+    }
+
+    hop(speed = 5, velocityX = 0)
+    {
+        if(this.activity === 'held' || this.activity === 'hidden' || this.activity === 'dead')
         {
             return
         }
-
-        this.brain.activity = 'emote'
-        this.brain.purpose = null
-        this.brain.hasFaceTarget = Boolean(facePoint)
-        if(facePoint)
-        {
-            this.brain.faceTarget.copy(facePoint)
-        }
-        this.fadeToAction(name, this.config.pet.emoteFade)
+        this.activity = 'air'
+        this.velocityY = speed
+        this.velocityX = velocityX
+        this.y = Math.max(this.y, 0.01)
     }
 
-    // Sit down on the spot, sleep once seated
-    sit()
+    goTo(x, purpose)
     {
-        this.brain.activity = 'sit'
-        this.fadeToAction('Sitting', 0.5)
+        if(this.activity === 'held' || this.activity === 'sleep' || this.activity === 'dead')
+        {
+            return
+        }
+        const range = this.stage.getWalkRange()
+        this.goal = clamp(x, - range, range)
+        this.purpose = purpose
+        if(this.activity !== 'air')
+        {
+            this.activity = 'walk'
+        }
+    }
+
+    stop()
+    {
+        this.purpose = null
+        if(this.activity === 'walk')
+        {
+            this.activity = 'idle'
+        }
+    }
+
+    squish(amount = 1)
+    {
+        gsap.killTweensOf(this.squash)
+        gsap.fromTo(this.squash, { value: amount * 0.3 }, { value: 0, duration: 0.8, ease: 'elastic.out(1.1, 0.35)' })
+    }
+
+    blaze(duration = 0.5)
+    {
+        gsap.killTweensOf(this.flash)
+        gsap.fromTo(this.flash, { value: 1 }, { value: 0, duration, ease: 'power2.in' })
+    }
+
+    setFace(name, seconds)
+    {
+        this.forcedFace = name
+        this.faceTimer = seconds
+    }
+
+    say(seconds = 0.5)
+    {
+        this.talkTimer = seconds
+    }
+
+    cheer(seconds = 0.9)
+    {
+        this.arms.wave = seconds
+        this.setFace('joy', seconds)
+    }
+
+    sleep()
+    {
+        this.activity = 'sleep'
+        this.purpose = null
+        this.y = 0
+        this.faceTimer = 0
+        this.squish(0.6)
     }
 
     wake()
     {
-        if(this.brain.activity === 'sleep' || this.brain.activity === 'sit')
+        if(this.activity === 'sleep')
         {
-            this.brain.activity = 'stand'
-            this.fadeToAction('Standing', 0.4)
+            this.activity = 'idle'
+            this.squish(0.8)
         }
     }
 
-    // Hand movement over to someone else (the mini-game)
-    setControlled(controlled)
+    // The glue gives out: it tips over and the colour drains
+    unstick()
     {
-        if(controlled)
-        {
-            this.brain.activity = 'controlled'
-            this.brain.hasFaceTarget = false
-        }
-        else if(this.brain.activity === 'controlled')
-        {
-            this.setIdle()
-        }
+        this.activity = 'dead'
+        this.purpose = null
+        this.y = 0
+        gsap.killTweensOf(this.stand)
+        gsap.to(this.stand, { value: 0, duration: 0.9, ease: 'bounce.out' })
     }
 
-    setLookTarget(point)
+    // Each rub presses it back a little, amount 0 to 1
+    press(amount)
     {
-        this.head.hasTarget = Boolean(point)
-        if(point)
+        gsap.killTweensOf(this.stand)
+        gsap.to(this.stand, { value: amount, duration: 0.3, ease: 'back.out(2)' })
+        this.squish(0.5)
+        if(amount >= 1)
         {
-            this.head.target.copy(point)
-        }
-    }
-
-    // Squash a little while hovered
-    setHovered(hovered)
-    {
-        gsap.to(this.hover, { value: hovered ? 1 : 0, duration: 0.25, ease: 'power2.out', overwrite: true })
-    }
-
-    // A squishy bounce when touched
-    boop()
-    {
-        gsap.fromTo(this.hover, { value: 2.2 }, { value: 0, duration: 0.6, ease: 'elastic.out(1, 0.4)', overwrite: true })
-    }
-
-    clampToIsland(position)
-    {
-        const radius = this.island.walkRadius
-        const length = Math.hypot(position.x, position.z)
-        if(length > radius)
-        {
-            position.x *= radius / length
-            position.z *= radius / length
+            this.activity = 'idle'
         }
     }
 
-    // Random spot on the island, not too close to where we stand
-    pickWanderTarget(target)
+    layout()
     {
-        for(let attempt = 0; attempt < 8; attempt++)
-        {
-            const angle = Math.random() * Math.PI * 2
-            const distance = Math.sqrt(Math.random()) * this.island.walkRadius
-            target.set(Math.cos(angle) * distance, 0, Math.sin(angle) * distance)
-            if(target.distanceTo(this.model.position) > 2)
-            {
-                return target
-            }
-        }
-        return target
+        const range = this.stage.getWalkRange()
+        this.x = clamp(this.x, - range, range)
+        this.goal = clamp(this.goal, - range, range)
     }
 
     /**
-     * Update
+     * Frame
      */
-    updateBrain(delta)
-    {
-        const brain = this.brain
-
-        // Wander when idle long enough
-        if(brain.activity === 'idle' && this.autonomous)
-        {
-            brain.idleTimer -= delta
-            if(brain.idleTimer <= 0)
-            {
-                this.goTo(this.pickWanderTarget(this.temp.vector2), 'wander')
-            }
-        }
-
-        if(brain.activity === 'walk')
-        {
-            this.updateWalk(delta)
-        }
-        else if(brain.hasFaceTarget)
-        {
-            this.turnTowards(brain.faceTarget, delta)
-        }
-    }
-
-    updateWalk(delta)
-    {
-        const position = this.model.position
-        const target = this.brain.target
-        const dx = target.x - position.x
-        const dz = target.z - position.z
-        const distance = Math.hypot(dx, dz)
-
-        // Arrived
-        if(distance < this.config.pet.arriveDistance * this.baseScale * 2)
-        {
-            const purpose = this.brain.purpose
-            this.setIdle()
-            this.trigger('arrive', [purpose])
-            return
-        }
-
-        // Turn first, walk once roughly facing the target
-        const angleLeft = this.turnTowards(target, delta)
-        if(Math.abs(angleLeft) < 0.9)
-        {
-            const speed = this.config.pet.walkSpeed * this.baseScale * (1 - Math.abs(angleLeft) / 0.9)
-            const step = Math.min(distance, speed * delta)
-            position.x += Math.sin(this.model.rotation.y) * step
-            position.z += Math.cos(this.model.rotation.y) * step
-            this.clampToIsland(position)
-        }
-
-        // Dust puffs at the feet
-        this.brain.dustTimer -= delta
-        if(this.brain.dustTimer <= 0)
-        {
-            this.brain.dustTimer = this.config.pet.dustInterval
-            this.particles.emit('dust', position, 2)
-        }
-    }
-
-    // Smoothly rotate toward a point, returns the angle still to turn
-    turnTowards(point, delta)
-    {
-        const desired = Math.atan2(point.x - this.model.position.x, point.z - this.model.position.z)
-        let difference = desired - this.model.rotation.y
-        difference = Math.atan2(Math.sin(difference), Math.cos(difference))
-
-        this.model.rotation.y += difference * (1 - Math.exp(- this.config.pet.turnSpeed * delta))
-        return difference
-    }
-
-    // Turn the head bone toward the look target, after the mixer has posed it
-    updateHeadLook(delta)
-    {
-        const head = this.head
-        const config = this.config.pet
-        const temp = this.temp
-
-        // How much to look: fully when idle, a bit when walking, barely during emotes
-        const activity = this.brain.activity
-        let weight = 0.2
-        if(!head.hasTarget || !this.alive || activity === 'sleep' || activity === 'sit')
-        {
-            weight = 0
-        }
-        else if(activity === 'idle' || activity === 'controlled')
-        {
-            weight = 1
-        }
-        else if(activity === 'walk')
-        {
-            weight = 0.5
-        }
-        const ease = 1 - Math.exp(- config.lookSpeed * delta)
-        head.weight += (weight - head.weight) * ease
-
-        // Direction to the target in the pet's own frame
-        head.bone.getWorldPosition(temp.vector)
-        temp.vector.subVectors(head.target, temp.vector)
-        temp.vector.applyAxisAngle(UP, - this.model.rotation.y)
-
-        let yaw = Math.atan2(temp.vector.x, temp.vector.z)
-        const pitch = Math.atan2(temp.vector.y, Math.hypot(temp.vector.x, temp.vector.z))
-
-        // Too far behind: look ahead rather than snapping around
-        if(Math.abs(yaw) > 2.2)
-        {
-            yaw = 0
-        }
-
-        const targetYaw = THREE.MathUtils.clamp(yaw, - config.lookYaw, config.lookYaw) * head.weight
-        const targetPitch = THREE.MathUtils.clamp(pitch, - config.lookPitch, config.lookPitch) * head.weight
-        head.yaw += (targetYaw - head.yaw) * ease
-        head.pitch += (targetPitch - head.pitch) * ease
-
-        // World space turn: yaw around up, pitch around the pet's side axis
-        temp.axis.set(1, 0, 0).applyAxisAngle(UP, this.model.rotation.y)
-        temp.quaternion.setFromAxisAngle(UP, head.yaw)
-        // A powered down robot hangs its head forward
-        temp.quaternion2.setFromAxisAngle(temp.axis, - head.pitch + this.powerDown.value * config.deadDroop)
-        temp.quaternion.multiply(temp.quaternion2)
-
-        // Convert into the bone's parent space and apply on top of the animated pose
-        head.bone.parent.getWorldQuaternion(temp.parentQuaternion)
-        temp.quaternion2.copy(temp.parentQuaternion).invert()
-        temp.quaternion2.multiply(temp.quaternion).multiply(temp.parentQuaternion)
-        head.rest.copy(head.bone.quaternion)
-        head.bone.quaternion.premultiply(temp.quaternion2)
-    }
-
-    updateExpression(delta)
-    {
-        const influences = this.face.morphTargetInfluences
-        const ease = 1 - Math.exp(- this.config.pet.expressionSpeed * delta)
-
-        for(const name in this.expression.targets)
-        {
-            const index = this.expression.indices[name]
-            influences[index] += (this.expression.targets[name] - influences[index]) * ease
-        }
-    }
-
-    // Morph targets ease toward these, values from 0 to 1
-    setMood(mood)
-    {
-        this.expression.targets.sad = mood.sad
-        this.expression.targets.angry = mood.angry
-        this.expression.targets.surprised = mood.surprised
-    }
-
-    // Gentle breathing and hover squash around the stage scale
-    updateScale()
-    {
-        const breath = this.alive ? Math.sin(this.time.elapsed * 0.001 * this.config.pet.breathSpeed) * this.config.pet.breathAmount : 0
-        const squash = this.hover.value * this.config.pet.hoverSquash
-        const scale = this.baseScale
-
-        this.model.scale.set(
-            scale * (1 - breath * 0.5 + squash * 0.6),
-            scale * (1 + breath - squash),
-            scale * (1 - breath * 0.5 + squash * 0.6)
-        )
-    }
-
-    // Hitbox and anchor follow the head bone, the blob shadow follows the feet
-    updateAttachments()
-    {
-        this.head.bone.getWorldPosition(this.temp.vector)
-        this.model.worldToLocal(this.temp.vector)
-        this.hitboxes.head.position.set(this.temp.vector.x, this.temp.vector.y + 0.65, this.temp.vector.z)
-        this.headAnchor.position.set(this.temp.vector.x, this.temp.vector.y + 2.2, this.temp.vector.z)
-
-        this.blobShadow.position.x = this.model.position.x
-        this.blobShadow.position.y = this.floor + 0.015
-        this.blobShadow.position.z = this.model.position.z
-        this.blobShadow.scale.setScalar(this.baseScale * this.config.pet.blobShadowSize)
-    }
-
     update(delta)
     {
-        if(!this.model.visible)
+        if(this.activity === 'hidden')
         {
             return
         }
 
-        // Undo last frame's look so bones without animation tracks do not drift
-        this.head.bone.quaternion.copy(this.head.rest)
+        this.updateMove(delta)
+        this.updateFace(delta)
+        this.updatePose(delta)
+    }
 
-        this.updateBrain(delta)
-        this.animation.mixer.update(delta)
-        this.updateScale()
-        this.model.updateMatrixWorld()
-        this.updateGrounding(delta)
-        this.updateHeadLook(delta)
-        this.updateExpression(delta)
-        this.updateAttachments()
+    updateMove(delta)
+    {
+        if(this.activity === 'idle' && this.autonomous)
+        {
+            this.idleTimer -= delta
+            if(this.idleTimer <= 0)
+            {
+                const [min, max] = this.config.idleTime
+                this.idleTimer = min + Math.random() * (max - min)
+                this.goTo((Math.random() * 2 - 1) * this.stage.getWalkRange(), 'wander')
+            }
+        }
+        else if(this.activity === 'walk')
+        {
+            const distance = this.goal - this.x
+            const speed = this.config.walkSpeed * (this.purpose === 'wander' ? 0.8 : 1.6)
+            const step = Math.min(Math.abs(distance), speed * delta)
+            this.velocityX = Math.sign(distance) * speed
+            this.x += Math.sign(distance) * step
+            this.phase += delta * this.config.stepRate * (this.purpose === 'wander' ? 1 : 1.5)
+            if(Math.abs(distance) < 0.05)
+            {
+                const purpose = this.purpose
+                this.activity = 'idle'
+                this.purpose = null
+                this.trigger('arrive', [purpose])
+            }
+        }
+        else if(this.activity === 'air')
+        {
+            this.velocityY -= 16 * delta
+            this.y += this.velocityY * delta
+            const range = this.stage.getWalkRange()
+            this.x = clamp(this.x + this.velocityX * delta, - range, range)
+            if(this.y <= 0)
+            {
+                const speed = - this.velocityY
+                this.y = 0
+                this.velocityX = 0
+                this.velocityY = 0
+                this.activity = this.purpose ? 'walk' : 'idle'
+                this.squish(Math.min(1.4, speed * 0.14))
+                this.trigger('land', [speed])
+            }
+        }
+    }
+
+    updateFace(delta)
+    {
+        this.faceTimer = Math.max(0, this.faceTimer - delta)
+        this.talkTimer = Math.max(0, this.talkTimer - delta)
+        this.blinkTimer -= delta
+        if(this.blinkTimer < - 0.12)
+        {
+            const [min, max] = this.config.blinkTime
+            this.blinkTimer = min + Math.random() * (max - min)
+        }
+
+        let face = 'happy'
+        if(this.activity === 'dead')
+        {
+            face = 'flat'
+        }
+        else if(this.activity === 'held')
+        {
+            face = 'wow'
+        }
+        else if(this.faceTimer > 0)
+        {
+            face = this.forcedFace
+        }
+        else if(this.activity === 'sleep')
+        {
+            face = 'sleep'
+        }
+        else if(this.talkTimer > 0 && Math.sin(this.talkTimer * 38) > 0)
+        {
+            face = 'talk'
+        }
+        else if(this.sad)
+        {
+            face = 'sad'
+        }
+        else if(this.blinkTimer < 0)
+        {
+            face = 'blink'
+        }
+
+        if(face !== this.currentFace)
+        {
+            this.currentFace = face
+            this.face.material.uniforms.uMap.value = this.resources.items[`face-${face}`].map
+        }
+
+        // Eyes slide toward whatever it is watching
+        const reach = this.config.look * this.unit
+        const dx = this.watch.x - this.x
+        const dy = this.watch.y - this.middleY
+        const distance = Math.hypot(dx, dy) || 1
+        const pull = this.activity === 'sleep' || this.activity === 'dead' ? 0 : Math.min(1, distance / 2.5)
+        const blend = 1 - Math.exp(- delta * 7)
+        this.gaze.x += (dx / distance * pull * reach - this.gaze.x) * blend
+        this.gaze.y += (dy / distance * pull * reach * 0.8 - this.gaze.y) * blend
+    }
+
+    updatePose(delta)
+    {
+        const time = this.experience.time.elapsed * 0.001
+        const { activity, parts, puppet } = this
+        const walking = activity === 'walk'
+        const held = activity === 'held'
+        const step = Math.sin(this.phase)
+
+        const hop = walking ? Math.abs(step) * 0.16 : 0
+        this.group.position.set(this.x, this.stage.groundAt(this.x) + 0.05 + this.y + hop, 0)
+
+        // Breathe, squash, stretch in the air
+        const breath = Math.sin(time * (activity === 'sleep' ? 1.6 : 2.6)) * (activity === 'sleep' ? 0.035 : 0.014)
+        const stretch = activity === 'air' ? clamp(Math.abs(this.velocityY) * 0.012, 0, 0.12) : held ? 0.06 : 0
+        const slump = activity === 'sleep' ? 0.1 : 0
+        const flat = this.squash.value + slump - breath - stretch
+        const size = Math.max(this.growth.value, 0.0001)
+        puppet.scale.set(size * (1 + flat * 0.8), size * Math.max(0.2, 1 - flat), 1)
+
+        const lean = walking
+            ? step * 0.1 - Math.sign(this.velocityX) * 0.05
+            : held || activity === 'air' ? clamp(- this.velocityX * 0.05, - 0.45, 0.45) : Math.sin(time * 1.3) * 0.015
+        const fallen = 1 - this.stand.value
+        const target = lean + fallen * (this.x > 0 ? 1.35 : - 1.35)
+        puppet.rotation.z = lerp(puppet.rotation.z, target, 1 - Math.exp(- delta * 14))
+        puppet.position.y = fallen * 0.75 * size
+
+        // Arms: down at rest, up when carried or cheering
+        this.arms.wave = Math.max(0, this.arms.wave - delta)
+        let left = 0.55 + Math.sin(time * 2.6) * 0.05
+        let right = left
+        if(this.arms.wave > 0)
+        {
+            left = - 0.75 + Math.sin(time * 18) * 0.35
+            right = - 0.75 - Math.sin(time * 18) * 0.35
+        }
+        else if(held || activity === 'air')
+        {
+            left = - 0.9 + Math.sin(time * 22) * 0.22
+            right = - 0.9 + Math.cos(time * 22) * 0.22
+        }
+        else if(walking)
+        {
+            left = 0.25 + step * 0.45
+            right = 0.25 - step * 0.45
+        }
+        const swing = 1 - Math.exp(- delta * 18)
+        this.arms.left += (left - this.arms.left) * swing
+        this.arms.right += (right - this.arms.right) * swing
+        parts.armLeft.pivot.rotation.z = this.arms.left
+        parts.armRight.pivot.rotation.z = - this.arms.right
+
+        const kick = held ? Math.sin(time * 16) * 0.35 : walking ? step * 0.3 : 0
+        parts.footLeft.pivot.rotation.z = kick
+        parts.footRight.pivot.rotation.z = held ? - kick : kick
+
+        this.face.position.x = this.gaze.x
+        this.face.position.y = FEET * this.unit + this.gaze.y
+        parts.top.pivot.rotation.z = - lean * 0.35
+
+        const grey = fallen * 0.85
+        for(let i = 0; i < this.materials.length; i++)
+        {
+            this.materials[i].uniforms.uFlash.value = this.flash.value
+            this.materials[i].uniforms.uGrey.value = grey
+        }
+    }
+
+    destroy()
+    {
+        this.destroyed = true
+        gsap.killTweensOf([this.growth, this.squash, this.flash, this.stand])
+        this.textures.forEach((piece) => this.resources.disposeItem(piece))
+        for(const name in this.parts)
+        {
+            const { material, halo, shade } = this.parts[name]
+            material.dispose()
+            halo.dispose()
+            shade.dispose()
+        }
+        this.face.material.dispose()
+        for(const name in this.planes)
+        {
+            this.planes[name].dispose()
+        }
+        this.scene.remove(this.group)
     }
 }

@@ -1,6 +1,6 @@
-# Neo Pet Lab: a 3D Tamagotchi
+# Peta Peta
 
-A tiny robot pet on a floating pastel island, built with [three.js](https://threejs.org) for the Three.js Journey Challenge #016. Tap the egg to hatch it. Then feed it, play with it, keep it clean, put it to bed, and watch it grow from baby to kid to adult.
+A sticker pet that lives in your browser. Peel things off the sheet, slap them on, and watch the pet turn into whatever it eats. Built with [three.js](https://threejs.org) for the Three.js Journey Challenge #016. It works on phones, tablets and computers.
 
 ## Run it
 
@@ -12,57 +12,44 @@ npm run preview  # serve the build locally
 npm test         # pet simulation tests (node:test)
 ```
 
+To play on a phone or tablet, join the same Wi-Fi and open the **Network** address that `npm run dev` prints.
+
 The build uses relative paths (`base: './'`), so you can host `dist/` from any folder, GitHub Pages included.
 
 ## How to play
 
-1. **Hatch:** tap the capsule egg three times. Each tap shakes it harder and cracks one more stretch of its seam, and the third one pops it open. **Deploy egg** does the same taps for you.
-2. **Look after four stats.** They drain over time. A low stat turns red on the LCD, and the robot beeps three times when one first runs low (then stays quiet for a while).
-   - **Fuel:** feed it.
-   - **Joy:** play with it, or pet it.
-   - **Shine:** wipe away the smoking spent cells it drops after each meal (and now and then).
-   - **Charge:** let it sleep on the charging pad.
-3. **Grow it:** a well-cared-for robot grows up over time.
-4. **Don't neglect it:** if Fuel or Charge sits at zero for too long, it powers down and you'll need to reboot.
+1. **Peel the egg.** Drag a corner, or tap it three times.
+2. **Feed it.** Peel a snack and slap it on the pet, or tap the snack. The newest snack becomes its hat, and the one before it becomes its body. That makes 64 forms to collect in the album. If it is dreaming of a snack, that snack is worth more.
+3. **Watch the four badges.** Each one peels off as its need runs low.
+   - **Tummy:** snacks. Stick one anywhere, and the pet will jump for it.
+   - **Fun:** pet it, lift it up, or throw the ball or a sound word at it.
+   - **Clean:** rub it with the soap, and peel any mess off the grass.
+   - **Rest:** stick the moon in the sky. Peel it off to wake the pet.
+4. **Grab the sound words.** Every noise the pet makes is a solid word you can pick up and throw.
+5. **Look after it.** A well-kept pet grows from baby to kid to adult. A neglected one comes unstuck: rub it to press it back on. It keeps its age and its album.
 
-Your pet is saved in the browser. When you come back, the time you were away counts, at a much slower rate. It will be hungrier but never dead.
+Your pet is saved in the browser. Time away counts at a much slower rate, and it never comes unstuck while you are gone.
+
+### Storm
+
+Use the storm cloud to start a 35 second round. The pet shouts, and you flick the words up at the cloud until it cheers up. Hits in a row multiply the score, up to x4. Rain washes away words you leave lying around.
 
 ### Controls
 
-| Action | Pointer / touch | Keyboard |
+| Action | Touch or mouse | Keyboard |
 | --- | --- | --- |
-| Feed | Feed button, or drag the snack onto the robot | `1` |
-| Play (Bolt Catch) | Play button | `2` |
-| Clean | Clean button, or tap a single mess | `3` |
-| Sleep / wake | Sleep button | `4` |
-| Pet it | Tap the robot (not too often, or it gets annoyed) | |
-| Next action, confirm, back | `A`, `B` and `C` keys under the dock | |
-| Mute | Speaker button, or `C` when nothing is selected | `M` |
-| Orbit the camera | Drag the background, scroll or pinch to zoom | |
-
-### Bolt Catch
-
-**Play** starts a 20 second mini-game. The camera swings to the front, and the robot runs along a lane following your pointer, or the arrow keys or `A`/`D`.
-
-- Catch falling bolts for points. Catches in a row build a combo multiplier, up to x4.
-- Dodge rusty gears. A gear costs points and your combo, and stuns the robot for a moment.
-- A bolt that hits the grass breaks your combo.
-
-The robot earns Joy based on your score, but each round costs some Fuel and Charge. Your best score is saved. `Esc` quits a round. A robot that is asleep or low on Charge won't play.
+| Use a sticker | Drag it, or tap it | `Tab` to it, then `Enter` |
+| Pet it | Tap the pet, but not too often | |
+| Lift it | Drag the pet | |
+| Throw a word or the ball | Flick it | `Space` lobs a word in a storm |
+| Ask what a need wants | Tap its badge | `Tab`, then `Enter` |
+| Album | Red book | `A` |
+| Mute | Speaker | `M` |
+| Stop a storm | Stop | `Esc` |
 
 ## Debug panel
 
-Add `#debug` to the URL, for example `http://localhost:5173/#debug`. The panel has these folders:
-
-- **Game:** stat sliders, care and age, a time-scale speed-up, plus hatch, evolve, spawn mess, kill and reset-save buttons.
-- **Bolt Catch:** every tuning value, plus start round, end round and reset best.
-- **Pet:** play any animation clip.
-- **Egg:** tap and auto-open buttons, plus a scale slider (egg height as a multiple of the baby robot's measured height).
-- **Camera:** dolly, shake and a reduced-motion toggle.
-- **Sound:** master volume and a button to audition every effect.
-- **Renderer:** tone mapping, exposure, post-processing and bloom.
-- **Environment:** key light position, shadow bias and the day/night blend.
-- **Particles:** a button to fire every preset.
+Add `#debug` to the URL, for example `http://localhost:5173/#debug`. **Game** has the needs, a time-scale slider, and buttons to hatch, grow, unstick, make a mess, start a storm, fill the album and start over. **Sound** plays every effect and word. **Renderer** shows draw calls and memory.
 
 ## How the code is organised
 
@@ -74,33 +61,42 @@ It follows Bruno Simon's structure for bigger projects, from Three.js Journey:
 
 ```
 src/
-  script.js                 creates the Experience
+  index.html, style.css, script.js
   Experience/
     Experience.js           singleton: sizes, time, scene, camera, renderer, world, ui, destroy()
     Config.js               every tunable number and colour
-    sources.js              models and optional sound files
-    Camera.js, Renderer.js
-    Utils/                  EventEmitter, Sizes, Time, Resources, Debug, Storage, Pointer, Sound
-    UI/UI.js                the only class that touches the DOM
+    sources.js              the stickers to print, and optional sound files
+    Camera.js, Renderer.js  orthographic and flat: no lights, no post-processing
+    Art/Art.js              every drawing, as SVG
+    Art/glyphs.js           outlines of the lettering
+    Utils/                  EventEmitter, Sizes, Time, Resources, Rasterizer, Debug, Storage, Pointer, Sound
+    UI/UI.js                the only class that touches the page. It measures the CSS layout for the 3D side
     World/
-      World.js              builds the world once resources are loaded
-      Game.js               state machine: egg, hatching, alive, minigame, dead
-      Environment.js, Island.js, Egg.js, Outline.js
-      Pet/Pet.js            the robot: animations, face, head look, walking
+      World.js              builds the world once the stickers are printed
+      Game.js               the rules: egg, alive, storm, dead
+      Stage.js              paper sky, hill, and fitting them to the screen
+      Sticker.js            one sticker: curl shader, peel, carry, slap
+      Hand.js               what the finger is holding
+      Sheet.js              the twelve stickers
+      Words.js              sound words and the ball, with their physics
+      Egg.js
+      Pet/Pet.js            the paper puppet
       Pet/PetState.js       the simulation, pure JS and unit tested
-      Items/Food.js, Items/Mess.js
+      Items/Props.js        clouds, moon, waiting snacks, friends, thought bubble
+      Items/Mess.js
+      MiniGame/Storm.js
       Effects/Particles.js
-      MiniGame/BoltCatch.js
 ```
 
-Every sound is a chiptune effect synthesized with Web Audio (square and triangle oscillators, a little noise, a limiter on the master). To use a recorded sound instead, set a `path` on a slot in `sources.js` that has the same name.
+The art is drawn in code and turned into textures when the page loads. Every sound is synthesized with Web Audio, including the voice, which is a buzz shaped by two mouth resonances. To use a recording for an effect, set a `path` on the slot with the same name in `sources.js`.
+
+`PRODUCT.md` and `DESIGN.md` describe what the game is for and how it should look.
 
 ## Credits
 
-- **Robot:** [RobotExpressive](https://github.com/mrdoob/three.js/tree/dev/examples/models/gltf/RobotExpressive) by [Tomás Laulhé](https://www.patreon.com/quaternius), modified by [Don McCurdy](https://donmccurdy.com/), CC0.
+- **Fonts:** [Cherry Bomb One](https://fonts.google.com/specimen/Cherry+Bomb+One), [Dela Gothic One](https://fonts.google.com/specimen/Dela+Gothic+One) and [M PLUS Rounded 1c](https://fonts.google.com/specimen/M+PLUS+Rounded+1c), all under the SIL Open Font License. `Art/glyphs.js` holds outlines taken from the first two.
 - **Libraries:** [three.js](https://threejs.org), [GSAP](https://gsap.com), [lil-gui](https://lil-gui.georgealways.com), [Vite](https://vite.dev).
-- **Fonts:** [Space Grotesk](https://fonts.google.com/specimen/Space+Grotesk) and [Press Start 2P](https://fonts.google.com/specimen/Press+Start+2P) from Google Fonts.
 
 ## License
 
-MIT. See [LICENSE](LICENSE). The third-party models keep their own licenses, listed above.
+MIT. See [LICENSE](LICENSE). The fonts keep their own license, listed above.

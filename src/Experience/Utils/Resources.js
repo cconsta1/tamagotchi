@@ -1,6 +1,7 @@
 import * as THREE from 'three'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import Experience from '../Experience.js'
 import EventEmitter from './EventEmitter.js'
+import Rasterizer from './Rasterizer.js'
 
 export default class Resources extends EventEmitter
 {
@@ -8,78 +9,57 @@ export default class Resources extends EventEmitter
     {
         super()
 
+        this.experience = new Experience()
+
         // Optional slots have no path yet and are skipped
-        this.sources = sources.filter((source) => source.path)
+        this.sources = sources.filter((source) => source.path || source.type === 'sticker')
 
         // Setup
         this.items = {}
         this.toLoad = this.sources.length
         this.loaded = 0
-
-        this.setLoaders()
-        this.startLoading()
-    }
-
-    setLoaders()
-    {
-        this.loaders = {}
-
-        // Models: none are Draco compressed, so no decoder ships with the build
-        this.loaders.gltfLoader = new GLTFLoader()
-
-        // Textures
-        this.loaders.textureLoader = new THREE.TextureLoader()
+        this.destroyed = false
+        this.rasterizer = new Rasterizer(this.experience.config.sticker.halo)
 
         // Audio is fetched as raw bytes, Sound decodes it once audio is unlocked
-        this.loaders.audioLoader = new THREE.FileLoader()
-        this.loaders.audioLoader.setResponseType('arraybuffer')
+        this.audioLoader = new THREE.FileLoader()
+        this.audioLoader.setResponseType('arraybuffer')
+
+        this.startLoading()
     }
 
     startLoading()
     {
-        // Nothing to load
-        if(this.toLoad === 0)
-        {
-            window.requestAnimationFrame(() =>
-            {
-                this.trigger('ready')
-            })
-            return
-        }
-
-        // Load each source
         for(const source of this.sources)
         {
-            const onLoad = (file) =>
-            {
-                this.sourceLoaded(source, file)
-            }
-            const onError = (error) =>
-            {
-                console.error(`Failed to load ${source.name} (${source.path})`, error)
-                this.trigger('error', [source])
-            }
+            const request = source.type === 'sticker'
+                ? this.rasterizer.rasterize(source.piece, source.size, source.split)
+                : this.audioLoader.loadAsync(source.path)
 
-            if(source.type === 'gltfModel')
-            {
-                this.loaders.gltfLoader.load(source.path, onLoad, undefined, onError)
-            }
-            else if(source.type === 'texture')
-            {
-                this.loaders.textureLoader.load(source.path, onLoad, undefined, onError)
-            }
-            else if(source.type === 'audio')
-            {
-                this.loaders.audioLoader.load(source.path, onLoad, undefined, onError)
-            }
+            request
+                .then((item) =>
+                {
+                    this.sourceLoaded(source, item)
+                })
+                .catch((error) =>
+                {
+                    console.error(`Failed to load ${source.name}`, error)
+                    this.trigger('error', [source])
+                })
         }
     }
 
-    sourceLoaded(source, file)
+    sourceLoaded(source, item)
     {
-        this.items[source.name] = file
-        this.loaded++
+        // Torn down while loading: nobody is left to use it
+        if(this.destroyed)
+        {
+            this.disposeItem(item)
+            return
+        }
 
+        this.items[source.name] = item
+        this.loaded++
         this.trigger('progress', [this.loaded / this.toLoad])
 
         if(this.loaded === this.toLoad)
@@ -88,8 +68,25 @@ export default class Resources extends EventEmitter
         }
     }
 
+    // Art made on demand, like a new look for the pet. The caller disposes it
+    draw(piece, size, split)
+    {
+        return this.rasterizer.rasterize(piece, size, split)
+    }
+
+    disposeItem(item)
+    {
+        item?.map?.dispose()
+        item?.halo?.dispose()
+    }
+
     destroy()
     {
-        this.loaders = null
+        this.destroyed = true
+        for(const name in this.items)
+        {
+            this.disposeItem(this.items[name])
+        }
+        this.items = {}
     }
 }

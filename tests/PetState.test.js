@@ -31,35 +31,35 @@ test('each stat decays at its own rate', () =>
     }
 })
 
-test('mess speeds up Shine loss', () =>
+test('mess speeds up Clean loss', () =>
 {
     const clean = new PetState(config)
     const messy = new PetState(config)
     clean.update(10, 0)
     messy.update(10, 3)
-    assert.ok(messy.stats.shine < clean.stats.shine)
+    assert.ok(messy.stats.clean < clean.stats.clean)
 })
 
-test('low Charge drains Joy faster', () =>
+test('low Rest drains Fun faster', () =>
 {
     const rested = new PetState(config)
     const tired = new PetState(config)
-    tired.setStat('charge', 5)
+    tired.setStat('rest', 5)
     rested.update(10)
     tired.update(10)
-    assert.ok(tired.stats.joy < rested.stats.joy)
+    assert.ok(tired.stats.fun < rested.stats.fun)
 })
 
-test('sleeping refills Charge and slows other decay', () =>
+test('sleeping refills Rest and slows other decay', () =>
 {
     const awake = new PetState(config)
     const asleep = new PetState(config)
-    asleep.setStat('charge', 20)
+    asleep.setStat('rest', 20)
     asleep.setSleeping(true)
     awake.update(10)
     asleep.update(10)
-    assert.ok(asleep.stats.charge > 20)
-    assert.ok(asleep.stats.fuel > awake.stats.fuel)
+    assert.ok(asleep.stats.rest > 20)
+    assert.ok(asleep.stats.tummy > awake.stats.tummy)
 })
 
 test('a single empty bar does not kill instantly, sustained neglect does', () =>
@@ -68,7 +68,7 @@ test('a single empty bar does not kill instantly, sustained neglect does', () =>
     let died = false
     state.on('death', () => { died = true })
 
-    state.setStat('fuel', 0)
+    state.setStat('tummy', 0)
     run(state, config.neglect.deathAfter * 0.5)
     assert.equal(state.alive, true)
     assert.equal(died, false)
@@ -81,9 +81,9 @@ test('a single empty bar does not kill instantly, sustained neglect does', () =>
 test('feeding during neglect saves the pet', () =>
 {
     const state = new PetState(config)
-    state.setStat('fuel', 0)
+    state.setStat('tummy', 0)
     run(state, config.neglect.deathAfter * 0.8)
-    state.apply({ fuel: 50 })
+    state.apply({ tummy: 50 })
     run(state, config.neglect.deathAfter)
     assert.equal(state.alive, true)
 })
@@ -102,13 +102,13 @@ test('low events fire once and re-arm after recovering', () =>
     const lows = []
     state.on('low', (name) => { lows.push(name) })
 
-    state.setStat('fuel', 10)
-    state.setStat('fuel', 9)
-    assert.deepEqual(lows, ['fuel'])
+    state.setStat('tummy', 10)
+    state.setStat('tummy', 9)
+    assert.deepEqual(lows, ['tummy'])
 
-    state.setStat('fuel', 90)
-    state.setStat('fuel', 10)
-    assert.deepEqual(lows, ['fuel', 'fuel'])
+    state.setStat('tummy', 90)
+    state.setStat('tummy', 10)
+    assert.deepEqual(lows, ['tummy', 'tummy'])
 })
 
 test('grows up only with both age and care', () =>
@@ -134,11 +134,11 @@ test('grows up only with both age and care', () =>
 test('offline time decays slowly and never kills', () =>
 {
     const state = new PetState(config)
-    const before = state.stats.fuel
+    const before = state.stats.tummy
 
     // An hour away: hungrier
     state.applyOffline(60 * 60)
-    assert.ok(state.stats.fuel < before)
+    assert.ok(state.stats.tummy < before)
     assert.equal(state.alive, true)
 
     // A month away: floored, still alive
@@ -154,7 +154,7 @@ test('serialize and load round-trip', () =>
 {
     const state = new PetState(config)
     run(state, 30)
-    state.apply({ joy: 10 })
+    state.apply({ fun: 10 })
     const data = JSON.parse(JSON.stringify(state.serialize()))
 
     const copy = new PetState(config)
@@ -167,7 +167,7 @@ test('mood: sad when low, surprise and anger fade', () =>
     const state = new PetState(config)
     assert.equal(state.getMood().sad, 0)
 
-    state.setStat('fuel', 0)
+    state.setStat('tummy', 0)
     assert.equal(state.getMood().sad, 1)
 
     state.startle(1)
@@ -175,4 +175,23 @@ test('mood: sad when low, surprise and anger fade', () =>
     state.update(1)
     assert.ok(state.getMood().surprised < 1)
     assert.ok(state.getMood().angry < 1)
+})
+
+test('coming unstuck is not the end: revive keeps age and stage', () =>
+{
+    const state = new PetState(config)
+    state.evolve()
+    const { age, stageIndex } = state
+    assert.equal(state.revive(), false)
+
+    state.die()
+    assert.equal(state.revive(), true)
+    assert.equal(state.alive, true)
+    assert.equal(state.age, age)
+    assert.equal(state.stageIndex, stageIndex)
+    assert.deepEqual(state.stats, config.neglect.revive)
+
+    // And it does not come straight off again
+    run(state, 5)
+    assert.equal(state.alive, true)
 })

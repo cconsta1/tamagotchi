@@ -49,7 +49,7 @@ export default class PetState extends EventEmitter
     /**
      * Simulation
      */
-    // Advance by delta seconds, messCount speeds up Shine loss
+    // Advance by delta seconds, messCount speeds up Clean loss
     update(delta, messCount = 0)
     {
         if(!this.alive)
@@ -81,29 +81,29 @@ export default class PetState extends EventEmitter
             rates[name] = config.decay[name]
         }
 
-        rates.shine += messCount * config.messShineDrain
-        if(this.stats.charge < config.low)
+        rates.clean += messCount * config.messCleanDrain
+        if(this.stats.rest < config.low)
         {
-            rates.joy *= config.lowChargeJoy
+            rates.fun *= config.lowRestFun
         }
-        if(this.stats.fuel < config.low)
+        if(this.stats.tummy < config.low)
         {
-            rates.joy *= config.lowFuelJoy
-            rates.charge *= config.lowFuelCharge
+            rates.fun *= config.lowTummyFun
+            rates.rest *= config.lowTummyRest
         }
-        if(this.stats.shine < config.low)
+        if(this.stats.clean < config.low)
         {
-            rates.joy *= config.lowShineJoy
+            rates.fun *= config.lowCleanFun
         }
 
-        // Asleep: Charge refills, everything else slows down
+        // Asleep: Rest refills, everything else slows down
         if(this.sleeping)
         {
             for(const name of config.names)
             {
                 rates[name] *= config.sleepDecay
             }
-            rates.charge = - config.sleepCharge
+            rates.rest = - config.sleepRest
         }
 
         return rates
@@ -121,11 +121,11 @@ export default class PetState extends EventEmitter
         }
     }
 
-    // Fuel or Charge stuck at zero long enough is fatal
+    // Tummy or Rest stuck at zero long enough is fatal
     updateNeglect(delta)
     {
         const config = this.config.neglect
-        const starving = this.stats.fuel <= 0 || this.stats.charge <= 0
+        const starving = this.stats.tummy <= 0 || this.stats.rest <= 0
 
         if(starving)
         {
@@ -222,7 +222,7 @@ export default class PetState extends EventEmitter
     /**
      * Actions
      */
-    // Add (or remove) points, e.g. { fuel: 35 } or { joy: 25, charge: - 6 }
+    // Add (or remove) points, e.g. { tummy: 35 } or { fun: 25, rest: - 6 }
     apply(changes)
     {
         if(!this.alive)
@@ -289,6 +289,28 @@ export default class PetState extends EventEmitter
         this.trigger('death')
     }
 
+    // Stuck back on: alive again with fair stats, same age and same look
+    revive()
+    {
+        if(this.alive)
+        {
+            return false
+        }
+
+        this.alive = true
+        this.neglect = 0
+        this.neglectWarned = false
+        this.stats = { ...this.config.neglect.revive }
+        for(const name of this.config.stats.names)
+        {
+            this.lowFlags[name] = false
+        }
+
+        this.storeRounded()
+        this.trigger('change')
+        return true
+    }
+
     /**
      * Read
      */
@@ -311,7 +333,7 @@ export default class PetState extends EventEmitter
     // Face targets from 0 to 1
     getMood()
     {
-        const lowest = Math.min(this.stats.fuel, this.stats.joy, this.stats.charge)
+        const lowest = Math.min(this.stats.tummy, this.stats.fun, this.stats.rest)
         const sadBelow = this.config.mood.sadBelow
 
         const mood = this.mood
